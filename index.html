@@ -165,8 +165,8 @@
     <div class="controls">
       <span id="statusBadge" class="badge running"><span class="dot"></span><span id="statusText">Loading CSV…</span></span>
       <select id="modeSelect" title="Evolution Mode">
+        <option value="multi" selected>Mode: Multi-Window GA (120 Train / 53 Test)</option>
         <option value="exact">Mode: Exact-Fit 7→8 (Match 9 Dec 2026)</option>
-        <option value="multi">Mode: Multi-Window GA (120 Train / 53 Test)</option>
       </select>
       <div class="slider-group">
         <span>Pop: <strong id="popVal">80</strong></span>
@@ -329,11 +329,13 @@ function normalizeWeights(w) {
 let draws = [];
 let windowsFeats = [];
 let windowsTargets = [];
+let windowsPrevSets = [];
 let windowsDates = [];
 let latest7Feats = null;
+let latestPrevSet = null;
 
 // GA state
-let mode = "exact";
+let mode = "multi";
 let popSize = 80;
 let mutRate = 0.28;
 let running = true;
@@ -466,15 +468,15 @@ function rankBalls(feats, weights) {
   return scored;
 }
 
-function selectRealisticTop6(ranked) {
+function selectRealisticTop6(ranked, prevDrawSet = null) {
   // Fast O(59) constrained combinatorial decoder enforcing empirical UK Lotto set structure:
   // 2-4 odd balls, <=2 per decade, >=4 distinct decades, <=1 consecutive pair,
-  // span >= 28, and sum in [120, 240].
+  // <=1 ball repeated from the immediately preceding draw, span >= 28, and sum in [120, 240].
   const tryGreedy = (strictSumSpan) => {
     const picked = [];
     const pickedSet = new Set();
     const dec = [0, 0, 0, 0, 0, 0];
-    let distinctDec = 0, odd = 0, even = 0, consec = 0, sum = 0;
+    let distinctDec = 0, odd = 0, even = 0, consec = 0, repeats = 0, sum = 0;
 
     for (let i = 0; i < ranked.length && picked.length < 6; i++) {
       const b = ranked[i].b;
@@ -483,6 +485,9 @@ function selectRealisticTop6(ranked) {
       const isOdd = (b & 1) === 1;
       if (isOdd && odd >= 4) continue;
       if (!isOdd && even >= 4) continue;
+
+      const isRepeat = prevDrawSet && prevDrawSet.has(b);
+      if (isRepeat && repeats >= 1) continue;
 
       const addedConsec = (pickedSet.has(b - 1) ? 1 : 0) + (pickedSet.has(b + 1) ? 1 : 0);
       if (consec + addedConsec > 1) continue;
@@ -504,6 +509,7 @@ function selectRealisticTop6(ranked) {
       if (dec[di] === 0) distinctDec++;
       dec[di]++;
       if (isOdd) odd++; else even++;
+      if (isRepeat) repeats++;
       consec += addedConsec;
       sum += b;
     }
@@ -513,8 +519,8 @@ function selectRealisticTop6(ranked) {
   return tryGreedy(true) || tryGreedy(false) || ranked.slice(0, 6).map(x => x.b).sort((a, b) => a - b);
 }
 
-function predictBalls(feats, weights) {
-  return selectRealisticTop6(rankBalls(feats, weights));
+function predictBalls(feats, weights, prevDrawSet = null) {
+  return selectRealisticTop6(rankBalls(feats, weights), prevDrawSet);
 }
 
 function countHits(pred, targetSet) {
@@ -527,7 +533,7 @@ function evalRange(startIdx, endIdx, weights) {
   let total = 0, hits3 = 0, wins6 = 0, best = 0;
   const n = endIdx - startIdx;
   for (let i = startIdx; i < endIdx; i++) {
-    const pred = predictBalls(windowsFeats[i], weights);
+    const pred = predictBalls(windowsFeats[i], weights, windowsPrevSets[i]);
     const h = countHits(pred, windowsTargets[i]);
     total += h;
     if (h >= 3) hits3++;
@@ -602,7 +608,7 @@ function stepGeneration() {
     const w = ind.w;
     if (mode === "exact") {
       const ranked = rankBalls(windowsFeats[lastIdx], w);
-      const pred = selectRealisticTop6(ranked);
+      const pred = selectRealisticTop6(ranked, windowsPrevSets[lastIdx]);
       const hits = countHits(pred, windowsTargets[lastIdx]);
       // Scale-invariant rank-based tie-breaker: rewards pushing target balls toward rank 0..5
       let rankSum = 0;
@@ -641,7 +647,7 @@ function stepGeneration() {
     : evalRange(split, windowsFeats.length, bestWeights);
 
   const trainDisplay = mode === "exact"
-    ? countHits(predictBalls(windowsFeats[lastIdx], bestWeights), windowsTargets[lastIdx])
+    ? countHits(predictBalls(windowsFeats[lastIdx], bestWeights, windowsPrevSets[lastIdx]), windowsTargets[lastIdx])
     : evalRange(0, split, bestWeights).avg;
 
   history.push({ gen: generation, train: trainDisplay, oos: oos.avg });
@@ -657,10 +663,10 @@ function stepGeneration() {
   document.getElementById("kpi2Val").textContent = oos.avg.toFixed(3);
   document.getElementById("kpi4Val").textContent = oos.hits3;
 
-  const predTarget = predictBalls(windowsFeats[lastIdx], bestWeights);
+  const predTarget = predictBalls(windowsFeats[lastIdx], bestWeights, windowsPrevSets[lastIdx]);
   renderBalls(document.getElementById("predTargetBalls"), predTarget, windowsTargets[lastIdx]);
 
-  latestNextPred = predictBalls(latest7Feats, bestWeights);
+  latestNextPred = predictBalls(latest7Feats, bestWeights, latestPrevSet);
   renderNextPred();
 
   renderWeights(bestWeights);
@@ -1116,10 +1122,12 @@ async function boot() {
   for (let i = 7; i < draws.length; i++) {
     windowsFeats.push(extractFeatures(draws.slice(i - 7, i)));
     windowsTargets.push(new Set(draws[i].balls));
+    windowsPrevSets.push(new Set(draws[i - 1].balls));
     windowsDates.push(draws[i].draw_date);
   }
   const latest7 = draws.slice(-7);
   latest7Feats = extractFeatures(latest7);
+  latestPrevSet = new Set(latest7[latest7.length - 1].balls);
 
   // Populate latest 7 table (newest first)
   const tbody = document.getElementById("latestDrawsBody");
