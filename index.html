@@ -466,8 +466,55 @@ function rankBalls(feats, weights) {
   return scored;
 }
 
+function selectRealisticTop6(ranked) {
+  // Fast O(59) constrained combinatorial decoder enforcing empirical UK Lotto set structure:
+  // 2-4 odd balls, <=2 per decade, >=4 distinct decades, <=1 consecutive pair,
+  // span >= 28, and sum in [120, 240].
+  const tryGreedy = (strictSumSpan) => {
+    const picked = [];
+    const pickedSet = new Set();
+    const dec = [0, 0, 0, 0, 0, 0];
+    let distinctDec = 0, odd = 0, even = 0, consec = 0, sum = 0;
+
+    for (let i = 0; i < ranked.length && picked.length < 6; i++) {
+      const b = ranked[i].b;
+      const di = Math.floor(b / 10);
+      if (dec[di] >= 2) continue;
+      const isOdd = (b & 1) === 1;
+      if (isOdd && odd >= 4) continue;
+      if (!isOdd && even >= 4) continue;
+
+      const addedConsec = (pickedSet.has(b - 1) ? 1 : 0) + (pickedSet.has(b + 1) ? 1 : 0);
+      if (consec + addedConsec > 1) continue;
+
+      const newDistinct = distinctDec + (dec[di] === 0 ? 1 : 0);
+      const slotsLeftAfter = 5 - picked.length;
+      if (newDistinct + slotsLeftAfter < 4) continue;
+
+      if (strictSumSpan && picked.length === 5) {
+        const finalSum = sum + b;
+        if (finalSum < 120 || finalSum > 240) continue;
+        let mn = b, mx = b;
+        for (const p of picked) { if (p < mn) mn = p; if (p > mx) mx = p; }
+        if (mx - mn < 28) continue;
+      }
+
+      picked.push(b);
+      pickedSet.add(b);
+      if (dec[di] === 0) distinctDec++;
+      dec[di]++;
+      if (isOdd) odd++; else even++;
+      consec += addedConsec;
+      sum += b;
+    }
+    return picked.length === 6 ? picked.sort((a, b) => a - b) : null;
+  };
+
+  return tryGreedy(true) || tryGreedy(false) || ranked.slice(0, 6).map(x => x.b).sort((a, b) => a - b);
+}
+
 function predictBalls(feats, weights) {
-  return rankBalls(feats, weights).slice(0, 6).map(x => x.b).sort((a, b) => a - b);
+  return selectRealisticTop6(rankBalls(feats, weights));
 }
 
 function countHits(pred, targetSet) {
@@ -555,7 +602,7 @@ function stepGeneration() {
     const w = ind.w;
     if (mode === "exact") {
       const ranked = rankBalls(windowsFeats[lastIdx], w);
-      const pred = ranked.slice(0, 6).map(x => x.b);
+      const pred = selectRealisticTop6(ranked);
       const hits = countHits(pred, windowsTargets[lastIdx]);
       // Scale-invariant rank-based tie-breaker: rewards pushing target balls toward rank 0..5
       let rankSum = 0;
