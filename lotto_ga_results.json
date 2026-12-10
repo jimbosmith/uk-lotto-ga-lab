@@ -1,0 +1,224 @@
+{
+  "latest_7_window": {
+    "oldest": "2026-11-18",
+    "newest": "2026-12-09",
+    "draws": [
+      {
+        "draw_date": "2026-11-18",
+        "balls": [
+          8,
+          19,
+          22,
+          37,
+          39,
+          52
+        ],
+        "bonus": 53
+      },
+      {
+        "draw_date": "2026-11-21",
+        "balls": [
+          9,
+          29,
+          30,
+          42,
+          45,
+          46
+        ],
+        "bonus": 3
+      },
+      {
+        "draw_date": "2026-11-25",
+        "balls": [
+          3,
+          11,
+          28,
+          44,
+          52,
+          54
+        ],
+        "bonus": 9
+      },
+      {
+        "draw_date": "2026-11-28",
+        "balls": [
+          2,
+          9,
+          24,
+          29,
+          34,
+          55
+        ],
+        "bonus": 36
+      },
+      {
+        "draw_date": "2026-12-02",
+        "balls": [
+          5,
+          27,
+          28,
+          29,
+          31,
+          33
+        ],
+        "bonus": 8
+      },
+      {
+        "draw_date": "2026-12-05",
+        "balls": [
+          9,
+          32,
+          33,
+          37,
+          49,
+          54
+        ],
+        "bonus": 38
+      },
+      {
+        "draw_date": "2026-12-09",
+        "balls": [
+          9,
+          11,
+          13,
+          41,
+          50,
+          51
+        ],
+        "bonus": 6
+      }
+    ]
+  },
+  "theoretical_random_avg_matches": 0.6102,
+  "multi_window_ga": {
+    "generations_run": 100,
+    "train_120_windows": {
+      "tests": 120,
+      "avg_matches": 0.9,
+      "hits_3plus": 5,
+      "exact_6_wins": 0,
+      "best_hit": 3,
+      "match_distribution": {
+        "0": 42,
+        "1": 53,
+        "2": 20,
+        "3": 5,
+        "4": 0,
+        "5": 0,
+        "6": 0
+      }
+    },
+    "out_of_sample_53_windows": {
+      "tests": 53,
+      "avg_matches": 0.5094,
+      "hits_3plus": 0,
+      "exact_6_wins": 0,
+      "best_hit": 2,
+      "match_distribution": {
+        "0": 29,
+        "1": 21,
+        "2": 3,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 0
+      }
+    },
+    "evolved_weights": {
+      "freq_7": -1.048,
+      "recency_7": 1.1621,
+      "bonus_7": 1.1531,
+      "absence_7": -1.7555,
+      "neighbor_7": -0.1327,
+      "decade_heat_7": 0.073,
+      "odd_parity_7": -0.5877,
+      "mod10_heat_7": -2.031,
+      "mod7_heat_7": 1.145,
+      "ball_norm": -1.3017,
+      "ball_quad": 1.0606,
+      "sin_phase": -0.1351
+    },
+    "next_draw_prediction": [
+      2,
+      3,
+      5,
+      6,
+      8,
+      9
+    ]
+  },
+  "exact_fit_7to8_ga": {
+    "target_draw_date": "2026-12-09",
+    "target_actual_balls": [
+      9,
+      11,
+      13,
+      41,
+      50,
+      51
+    ],
+    "target_predicted_balls": [
+      40,
+      41,
+      50,
+      51,
+      56,
+      57
+    ],
+    "generations_run": 400,
+    "single_window_fit": {
+      "tests": 1,
+      "avg_matches": 3.0,
+      "hits_3plus": 1,
+      "exact_6_wins": 0,
+      "best_hit": 3,
+      "match_distribution": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 1,
+        "4": 0,
+        "5": 0,
+        "6": 0
+      }
+    },
+    "historical_172_windows_check": {
+      "tests": 172,
+      "avg_matches": 0.593,
+      "hits_3plus": 1,
+      "exact_6_wins": 0,
+      "best_hit": 3,
+      "match_distribution": {
+        "0": 84,
+        "1": 75,
+        "2": 12,
+        "3": 1,
+        "4": 0,
+        "5": 0,
+        "6": 0
+      }
+    },
+    "evolved_weights": {
+      "freq_7": -1.1119,
+      "recency_7": 0.0285,
+      "bonus_7": -1.5935,
+      "absence_7": 1.2258,
+      "neighbor_7": 0.7929,
+      "decade_heat_7": -1.4994,
+      "odd_parity_7": -0.8871,
+      "mod10_heat_7": -0.9715,
+      "mod7_heat_7": 1.7763,
+      "ball_norm": 1.5992,
+      "ball_quad": -1.1398,
+      "sin_phase": 0.4898
+    },
+    "next_draw_prediction": [
+      40,
+      43,
+      48,
+      56,
+      57,
+      58
+    ]
+  }
+}

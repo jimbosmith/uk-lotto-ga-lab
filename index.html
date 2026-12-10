@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UK National Lottery · 7→8 Genetic Algorithm Lab</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: #131a2a;
+    --panel-2: #192238;
+    --border: #253252;
+    --text: #e6edf7;
+    --muted: #8b9bb8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --green: #22c55e;
+    --rose: #f43f5e;
+    --purple: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: radial-gradient(circle at top right, #17203a 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+    line-height: 1.45;
+  }
+  .container { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 22px;
+  }
+  .title-block h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+  .title-block p { color: var(--muted); font-size: 0.86rem; margin-top: 2px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  button, select {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-size: 0.86rem; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover, select:hover { border-color: var(--cyan); }
+  button.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; }
+  button.primary:hover { filter: brightness(1.12); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
+    font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    background: rgba(56, 189, 248, 0.14); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  .badge.running .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1s infinite; }
+  .badge.converged { background: rgba(34, 197, 94, 0.16); color: var(--green); border-color: rgba(34, 197, 94, 0.45); }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
+  @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .card-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .card-title { font-size: 0.96rem; font-weight: 700; color: #f8fafc; }
+  .card-sub { font-size: 0.8rem; color: var(--muted); }
+
+  /* UK Lotto Authentic Ball Colors */
+  .balls-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .ball {
+    width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem; font-weight: 800; color: #0f172a; position: relative;
+    box-shadow: inset -4px -6px 10px rgba(0,0,0,0.35), inset 3px 4px 8px rgba(255,255,255,0.55), 0 4px 12px rgba(0,0,0,0.45);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .ball.small { width: 34px; height: 34px; font-size: 0.84rem; }
+  .ball.c-white  { background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1); }
+  .ball.c-blue   { background: radial-gradient(circle at 30% 30%, #60a5fa, #1d4ed8); color: #fff; }
+  .ball.c-pink   { background: radial-gradient(circle at 30% 30%, #f472b6, #be185d); color: #fff; }
+  .ball.c-green  { background: radial-gradient(circle at 30% 30%, #4ade80, #15803d); color: #fff; }
+  .ball.c-yellow { background: radial-gradient(circle at 30% 30%, #fde047, #ca8a04); color: #0f172a; }
+  .ball.c-purple { background: radial-gradient(circle at 30% 30%, #c084fc, #7e22ce); color: #fff; }
+  .ball.matched { box-shadow: 0 0 0 3px var(--green), 0 0 18px rgba(34, 197, 94, 0.75), inset -4px -6px 10px rgba(0,0,0,0.35); transform: scale(1.07); }
+  .ball.missed { opacity: 0.55; filter: saturate(0.6); }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 640px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat-box {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px;
+  }
+  .stat-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat-val { font-size: 1.25rem; font-weight: 800; margin-top: 3px; }
+  .stat-val.cyan { color: var(--cyan); }
+  .stat-val.amber { color: var(--amber); }
+  .stat-val.green { color: var(--green); }
+
+  canvas { width: 100%; height: 240px; background: #0d1322; border: 1px solid var(--border); border-radius: 10px; display: block; }
+
+  .weights-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+  @media (max-width: 640px) { .weights-list { grid-template-columns: 1fr; } }
+  .w-row { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; }
+  .w-name { width: 96px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-track { flex: 1; height: 10px; background: #0d1322; border-radius: 99px; position: relative; overflow: hidden; border: 1px solid #1f2b46; }
+  .w-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #3b4b70; }
+  .w-bar { position: absolute; top: 0; bottom: 0; border-radius: 99px; transition: all 0.12s linear; }
+  .w-num { width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  .draws-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  .draws-table th, .draws-table td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #1d2740; }
+  .draws-table th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; }
+
+  .log-box {
+    background: #090d16; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    height: 150px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.78rem;
+    color: #cbd5e1;
+  }
+  .log-entry { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .log-entry .gen { color: var(--cyan); font-weight: 700; }
+  .log-entry .hit { color: var(--green); font-weight: 700; }
+
+  .slider-group { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+  .slider-group input[type=range] { width: 85px; accent-color: var(--cyan); }
+  .caveat {
+    background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3);
+    color: #fde68a; border-radius: 10px; padding: 10px 14px; font-size: 0.82rem;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="title-block">
+      <h1>UK National Lottery · 7→8 Genetic Algorithm Lab</h1>
+      <p>Live evolutionary search over 180 real UK Lotto draws (22 Mar 2025 – 9 Dec 2026)</p>
+    </div>
+    <div class="controls">
+      <span id="statusBadge" class="badge running"><span class="dot"></span><span id="statusText">Loading CSV…</span></span>
+      <select id="modeSelect" title="Evolution Mode">
+        <option value="exact">Mode: Exact-Fit 7→8 (Match 9 Dec 2026)</option>
+        <option value="multi">Mode: Multi-Window GA (120 Train / 53 Test)</option>
+      </select>
+      <div class="slider-group">
+        <span>Pop: <strong id="popVal">80</strong></span>
+        <input id="popSlider" type="range" min="30" max="160" step="10" value="80">
+      </div>
+      <div class="slider-group">
+        <span>Mut: <strong id="mutVal">0.28</strong></span>
+        <input id="mutSlider" type="range" min="0.05" max="0.60" step="0.01" value="0.28">
+      </div>
+      <button id="toggleBtn" class="primary">Pause</button>
+      <button id="resetBtn">Reset &amp; Re-Evolve</button>
+    </div>
+  </header>
+
+  <!-- Hero Prediction + Target Match -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Predicted Next Draw (Saturday 12 Dec 2026)</div>
+          <div class="card-sub">Best evolved genome applied to the latest 7 draws (18 Nov – 9 Dec 2026)</div>
+        </div>
+        <div class="card-sub">Gen <strong id="genCounter" style="color:var(--cyan);font-size:1rem;">0</strong></div>
+      </div>
+      <div id="nextPredBalls" class="balls-row"></div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label" id="kpi1Label">Target 8th Match</div>
+          <div class="stat-val green" id="kpi1Val">0 / 6</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label" id="kpi2Label">Out-of-Sample Avg</div>
+          <div class="stat-val amber" id="kpi2Val">0.000</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Random Expected</div>
+          <div class="stat-val" style="color:var(--muted);">0.610</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Out-of-Sample 3+</div>
+          <div class="stat-val cyan" id="kpi4Val">0</div>
+        </div>
+      </div>
+      <div class="caveat">
+        <strong>Reality check:</strong> Watch the amber <em>Out-of-Sample</em> line versus the dashed <em>Random Baseline (0.610)</em>. Even when a genetic algorithm evolves to match 6/6 on a single target 8th draw, independent ball-machine draws mean out-of-sample accuracy hovers right around random chance.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title" id="targetCardTitle">Target 8th Draw Verification (9 Dec 2026)</div>
+          <div class="card-sub" id="targetCardSub">Evolving on the preceding 7 draws (14 Nov – 5 Dec 2026) to match the 8th</div>
+        </div>
+      </div>
+      <div>
+        <div class="card-sub" style="margin-bottom:6px;">Actual 8th Draw (9 Dec 2026):</div>
+        <div id="actualTargetBalls" class="balls-row"></div>
+      </div>
+      <div>
+        <div class="card-sub" style="margin-bottom:6px;">GA Prediction for 8th Draw (green ring = matched):</div>
+        <div id="predTargetBalls" class="balls-row"></div>
+      </div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+
+  <!-- Live Chart + Evolved Weights -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Live Evolution Telemetry</div>
+          <div class="card-sub">
+            <span style="color:var(--cyan);">■</span> Train / Target Score &nbsp;
+            <span style="color:var(--amber);">■</span> Out-of-Sample Avg Hits &nbsp;
+            <span style="color:#64748b;">---</span> Random Baseline (0.610)
+          </div>
+        </div>
+      </div>
+      <canvas id="chartCanvas" width="680" height="240"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Evolved 12-Gene Chromosome Weights</div>
+          <div class="card-sub">Live feature weights (−5 to +5) scoring balls 1–59 from any 7 draws</div>
+        </div>
+      </div>
+      <div id="weightsList" class="weights-list"></div>
+    </div>
+  </div>
+
+  <!-- Latest 7 Input Draws -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Latest 7 UK Lotto Input Draws</div>
+        <div class="card-sub">The 7-draw window fed into the evolved genome to generate Saturday's prediction</div>
+      </div>
+    </div>
+    <table class="draws-table">
+      <thead>
+        <tr><th>Draw Date</th><th>Main 6 Balls</th><th>Bonus</th><th>Jackpot</th><th>Outcome</th></tr>
+      </thead>
+      <tbody id="latestDrawsBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const FEATURE_NAMES = [
+  "7-Draw Freq", "Recency", "Bonus Ball", "Absence Gap",
+  "Neighbors ±1", "Decade Heat", "Odd/Even", "Mod-10 Heat",
+  "Mod-7 Heat", "Ball Pos", "Ball Curve", "Sine Phase"
+];
+const N_FEAT = FEATURE_NAMES.length;
+const RANDOM_AVG = 36 / 59; // 0.61017
+
+let draws = [];
+let windowsFeats = [];
+let windowsTargets = [];
+let windowsDates = [];
+let latest7Feats = null;
+
+// GA state
+let mode = "exact";
+let popSize = 80;
+let mutRate = 0.28;
+let running = true;
+let generation = 0;
+let population = [];
+let bestWeights = null;
+let bestTrainScore = -Infinity;
+let history = [];
+let rafId = null;
+
+function ballColorClass(n) {
+  if (n <= 9) return "c-white";
+  if (n <= 19) return "c-blue";
+  if (n <= 29) return "c-pink";
+  if (n <= 39) return "c-green";
+  if (n <= 49) return "c-yellow";
+  return "c-purple";
+}
+
+function renderBalls(container, balls, highlightSet = null, small = false) {
+  container.innerHTML = "";
+  for (const b of balls) {
+    const el = document.createElement("div");
+    let cls = `ball ${ballColorClass(b)}`;
+    if (small) cls += " small";
+    if (highlightSet) {
+      cls += highlightSet.has(b) ? " matched" : " missed";
+    }
+    el.className = cls;
+    el.textContent = b;
+    container.appendChild(el);
+  }
+}
+
+function extractFeatures(win) {
+  const freq = new Int32Array(60);
+  const rec = new Float64Array(60);
+  const bonus = new Int32Array(60);
+  const lastSeen = new Int32Array(60).fill(-1);
+  const dec = new Int32Array(6);
+  const mod10 = new Int32Array(10);
+  const mod7 = new Int32Array(7);
+  let oddTotal = 0;
+
+  for (let i = 0; i < win.length; i++) {
+    const d = win[i];
+    const w = (i + 1) / win.length;
+    bonus[d.bonus]++;
+    for (const b of d.balls) {
+      freq[b]++;
+      rec[b] += w;
+      lastSeen[b] = i;
+      dec[Math.floor(b / 10)]++;
+      mod10[b % 10]++;
+      mod7[b % 7]++;
+      if (b % 2 === 1) oddTotal++;
+    }
+  }
+  const oddRatio = oddTotal / (win.length * 6);
+  const feats = new Array(59);
+  for (let b = 1; b <= 59; b++) {
+    const fNorm = (b - 30) / 30;
+    feats[b - 1] = [
+      freq[b] / win.length,
+      rec[b] / 4.0,
+      bonus[b],
+      lastSeen[b] === -1 ? 1.0 : (win.length - 1 - lastSeen[b]) / win.length,
+      ((b > 1 ? freq[b - 1] : 0) + (b < 59 ? freq[b + 1] : 0)) / (2 * win.length),
+      dec[Math.floor(b / 10)] / (win.length * 6),
+      (b % 2 === 1) ? oddRatio : (1 - oddRatio),
+      mod10[b % 10] / (win.length * 6),
+      mod7[b % 7] / (win.length * 6),
+      fNorm,
+      fNorm * fNorm,
+      Math.sin(b * 0.5 + freq[b])
+    ];
+  }
+  return feats;
+}
+
+function predictBalls(feats, weights) {
+  const scored = new Array(59);
+  for (let i = 0; i < 59; i++) {
+    const fv = feats[i];
+    let s = 0;
+    for (let j = 0; j < N_FEAT; j++) s += fv[j] * weights[j];
+    scored[i] = { s, b: i + 1 };
+  }
+  scored.sort((a, b) => (b.s - a.s) || (a.b - b.b));
+  return scored.slice(0, 6).map(x => x.b).sort((a, b) => a - b);
+}
+
+function countHits(pred, targetSet) {
+  let h = 0;
+  for (const b of pred) if (targetSet.has(b)) h++;
+  return h;
+}
+
+function evalRange(startIdx, endIdx, weights) {
+  let total = 0, hits3 = 0, wins6 = 0, best = 0;
+  const n = endIdx - startIdx;
+  for (let i = startIdx; i < endIdx; i++) {
+    const pred = predictBalls(windowsFeats[i], weights);
+    const h = countHits(pred, windowsTargets[i]);
+    total += h;
+    if (h >= 3) hits3++;
+    if (h === 6) wins6++;
+    if (h > best) best = h;
+  }
+  const avg = total / n;
+  const fitness = avg + 0.05 * (hits3 + 50 * wins6) / n;
+  return { avg, hits3, wins6, best, fitness };
+}
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function logMsg(html) {
+  const box = document.getElementById("logBox");
+  const div = document.createElement("div");
+  div.className = "log-entry";
+  div.innerHTML = html;
+  box.prepend(div);
+  while (box.children.length > 60) box.removeChild(box.lastChild);
+}
+
+function initGA() {
+  generation = 0;
+  bestTrainScore = -Infinity;
+  bestWeights = null;
+  history = [];
+  document.getElementById("logBox").innerHTML = "";
+
+  population = Array.from({ length: popSize }, () =>
+    Array.from({ length: N_FEAT }, () => (Math.random() * 4) - 2)
+  );
+
+  if (mode === "exact") {
+    document.getElementById("kpi1Label").textContent = "Target 8th Match";
+    document.getElementById("kpi2Label").textContent = "Prev 172 Avg Hits";
+    document.getElementById("targetCardTitle").textContent = `Target 8th Draw Verification (${windowsDates[windowsDates.length - 1]})`;
+    document.getElementById("targetCardSub").textContent = "Evolving on the preceding 7 draws to hit all 6 balls of the 8th draw";
+  } else {
+    document.getElementById("kpi1Label").textContent = "Train 120 Avg Hits";
+    document.getElementById("kpi2Label").textContent = "Test 53 Avg Hits";
+    document.getElementById("targetCardTitle").textContent = `Latest Holdout Check (${windowsDates[windowsDates.length - 1]})`;
+    document.getElementById("targetCardSub").textContent = "Evolving across first 120 rolling 7→8 windows, tested out-of-sample on last 53";
+  }
+
+  const lastTarget = [...windowsTargets[windowsTargets.length - 1]].sort((a, b) => a - b);
+  renderBalls(document.getElementById("actualTargetBalls"), lastTarget);
+
+  setStatus("running", "Evolving…");
+  logMsg(`<span class="gen">Init</span> Started ${mode === "exact" ? "Exact-Fit 7→8" : "Multi-Window 120/53"} GA (pop=${popSize}, mut=${mutRate})`);
+}
+
+function setStatus(type, text) {
+  const b = document.getElementById("statusBadge");
+  b.className = `badge ${type}`;
+  document.getElementById("statusText").textContent = text;
+}
+
+function stepGeneration() {
+  generation++;
+  const lastIdx = windowsFeats.length - 1;
+  const split = 120;
+
+  const scored = population.map(w => {
+    if (mode === "exact") {
+      const pred = predictBalls(windowsFeats[lastIdx], w);
+      const hits = countHits(pred, windowsTargets[lastIdx]);
+      // Smooth tie-breaker using rank sum of target balls so GA has gradient even at 0-5 hits
+      const fv = windowsFeats[lastIdx];
+      let targetScore = 0;
+      for (const tb of windowsTargets[lastIdx]) {
+        let s = 0;
+        for (let j = 0; j < N_FEAT; j++) s += fv[tb - 1][j] * w[j];
+        targetScore += s;
+      }
+      return { w, fit: hits * 10 + Math.tanh(targetScore * 0.1), hits };
+    } else {
+      const res = evalRange(0, split, w);
+      return { w, fit: res.fitness, avg: res.avg, hits3: res.hits3 };
+    }
+  });
+
+  scored.sort((a, b) => b.fit - a.fit);
+  const top = scored[0];
+
+  let improved = false;
+  if (top.fit > bestTrainScore) {
+    const prevHits = bestWeights && mode === "exact"
+      ? countHits(predictBalls(windowsFeats[lastIdx], bestWeights), windowsTargets[lastIdx])
+      : -1;
+    bestTrainScore = top.fit;
+    bestWeights = top.w.slice();
+    improved = true;
+    if (mode === "exact" && top.hits > prevHits) {
+      logMsg(`<span class="gen">Gen ${generation}</span> Breakthrough: <span class="hit">${top.hits}/6 matched</span> on ${windowsDates[lastIdx]}`);
+    } else if (mode === "multi" && (generation <= 5 || generation % 5 === 0)) {
+      logMsg(`<span class="gen">Gen ${generation}</span> New best train avg: <span class="hit">${top.avg.toFixed(4)}</span>`);
+    }
+  }
+
+  // Evaluate out-of-sample
+  const oos = mode === "exact"
+    ? evalRange(0, lastIdx, bestWeights)
+    : evalRange(split, windowsFeats.length, bestWeights);
+
+  const trainDisplay = mode === "exact"
+    ? countHits(predictBalls(windowsFeats[lastIdx], bestWeights), windowsTargets[lastIdx])
+    : evalRange(0, split, bestWeights).avg;
+
+  history.push({ gen: generation, train: trainDisplay, oos: oos.avg });
+  if (history.length > 250) history.shift();
+
+  // Update UI
+  document.getElementById("genCounter").textContent = generation;
+  if (mode === "exact") {
+    document.getElementById("kpi1Val").textContent = `${trainDisplay} / 6`;
+  } else {
+    document.getElementById("kpi1Val").textContent = trainDisplay.toFixed(3);
+  }
+  document.getElementById("kpi2Val").textContent = oos.avg.toFixed(3);
+  document.getElementById("kpi4Val").textContent = oos.hits3;
+
+  const predTarget = predictBalls(windowsFeats[lastIdx], bestWeights);
+  renderBalls(document.getElementById("predTargetBalls"), predTarget, windowsTargets[lastIdx]);
+
+  const nextPred = predictBalls(latest7Feats, bestWeights);
+  renderBalls(document.getElementById("nextPredBalls"), nextPred);
+
+  renderWeights(bestWeights);
+  drawChart();
+
+  // Check convergence in exact mode
+  if (mode === "exact" && trainDisplay === 6) {
+    running = false;
+    document.getElementById("toggleBtn").textContent = "Resume";
+    setStatus("converged", `Matched 6/6 in Gen ${generation}`);
+    logMsg(`<span class="gen">Gen ${generation}</span> <span class="hit">CONVERGED 6/6!</span> Applied genome to latest 7 draws → [${nextPred.join(", ")}] (Prev 172 avg: ${oos.avg.toFixed(3)})`);
+    return;
+  }
+
+  // Breed next generation
+  const eliteN = Math.max(4, Math.floor(popSize * 0.12));
+  const nextPop = scored.slice(0, eliteN).map(x => x.w.slice());
+  while (nextPop.length < popSize) {
+    const p1 = tournament(scored, 4).w;
+    const p2 = tournament(scored, 4).w;
+    const child = new Array(N_FEAT);
+    for (let j = 0; j < N_FEAT; j++) {
+      const a = Math.random();
+      let v = a * p1[j] + (1 - a) * p2[j];
+      if (Math.random() < mutRate) v += randn() * 0.55;
+      child[j] = Math.max(-5, Math.min(5, v));
+    }
+    nextPop.push(child);
+  }
+  population = nextPop;
+}
+
+function tournament(scored, k) {
+  let best = scored[Math.floor(Math.random() * scored.length)];
+  for (let i = 1; i < k; i++) {
+    const c = scored[Math.floor(Math.random() * scored.length)];
+    if (c.fit > best.fit) best = c;
+  }
+  return best;
+}
+
+function renderWeights(w) {
+  const container = document.getElementById("weightsList");
+  if (!container.children.length) {
+    for (let i = 0; i < N_FEAT; i++) {
+      const row = document.createElement("div");
+      row.className = "w-row";
+      row.innerHTML = `<span class="w-name">${FEATURE_NAMES[i]}</span>
+        <div class="w-track"><div class="w-mid"></div><div class="w-bar" id="wbar-${i}"></div></div>
+        <span class="w-num" id="wnum-${i}">0.00</span>`;
+      container.appendChild(row);
+    }
+  }
+  for (let i = 0; i < N_FEAT; i++) {
+    const val = w[i];
+    const bar = document.getElementById(`wbar-${i}`);
+    const pct = Math.min(50, Math.abs(val) / 5 * 50);
+    if (val >= 0) {
+      bar.style.left = "50%";
+      bar.style.width = `${pct}%`;
+      bar.style.background = "var(--cyan)";
+    } else {
+      bar.style.left = `${50 - pct}%`;
+      bar.style.width = `${pct}%`;
+      bar.style.background = "var(--rose)";
+    }
+    document.getElementById(`wnum-${i}`).textContent = (val >= 0 ? "+" : "") + val.toFixed(2);
+  }
+}
+
+function drawChart() {
+  const canvas = document.getElementById("chartCanvas");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  if (history.length < 2) return;
+
+  const pad = { l: 42, r: 16, t: 18, b: 26 };
+  const plotW = W - pad.l - pad.r;
+  const plotH = H - pad.t - pad.b;
+
+  const maxY = mode === "exact" ? 6.2 : 1.4;
+
+  // Grid lines
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#64748b";
+  ctx.font = "11px monospace";
+  const ticks = mode === "exact" ? [0, 1, 2, 3, 4, 5, 6] : [0, 0.3, 0.6, 0.9, 1.2];
+  for (const t of ticks) {
+    const y = pad.t + plotH - (t / maxY) * plotH;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+    ctx.fillText(t.toFixed(mode === "exact" ? 0 : 1), 6, y + 4);
+  }
+
+  // Random baseline dashed line
+  const ry = pad.t + plotH - (RANDOM_AVG / maxY) * plotH;
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pad.l, ry); ctx.lineTo(W - pad.r, ry); ctx.stroke();
+  ctx.restore();
+
+  const plotLine = (key, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    history.forEach((pt, idx) => {
+      const x = pad.l + (idx / (history.length - 1)) * plotW;
+      const y = pad.t + plotH - (Math.min(maxY, pt[key]) / maxY) * plotH;
+      if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+
+  plotLine("train", "#38bdf8");
+  plotLine("oos", "#f59e0b");
+}
+
+function loop() {
+  if (running) {
+    stepGeneration();
+  }
+  rafId = setTimeout(() => requestAnimationFrame(loop), mode === "exact" ? 60 : 120);
+}
+
+async function boot() {
+  const resp = await fetch("./uk_lotto_last_180_draws.csv");
+  const text = await resp.text();
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(",");
+  draws = lines.slice(1).map(line => {
+    // Handle quoted jackpot with commas
+    const cols = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g) || [];
+    const obj = {};
+    headers.forEach((h, i) => obj[h.trim()] = (cols[i] || "").replace(/^"|"$/g, "").trim());
+    return {
+      draw_date: obj.draw_date,
+      balls: [1,2,3,4,5,6].map(i => parseInt(obj[`ball_${i}`], 10)).sort((a,b) => a - b),
+      bonus: parseInt(obj.bonus_ball, 10),
+      jackpot: obj.jackpot_gbp || "",
+      outcome: obj.outcome || ""
+    };
+  }).sort((a, b) => a.draw_date.localeCompare(b.draw_date));
+
+  for (let i = 7; i < draws.length; i++) {
+    windowsFeats.push(extractFeatures(draws.slice(i - 7, i)));
+    windowsTargets.push(new Set(draws[i].balls));
+    windowsDates.push(draws[i].draw_date);
+  }
+  const latest7 = draws.slice(-7);
+  latest7Feats = extractFeatures(latest7);
+
+  // Populate latest 7 table (newest first)
+  const tbody = document.getElementById("latestDrawsBody");
+  tbody.innerHTML = "";
+  for (const d of [...latest7].reverse()) {
+    const tr = document.createElement("tr");
+    const ballsHtml = d.balls.map(b => `<span class="ball small ${ballColorClass(b)}" style="display:inline-flex;margin-right:5px;">${b}</span>`).join("");
+    const bonusHtml = `<span class="ball small ${ballColorClass(d.bonus)}" style="display:inline-flex;border:2px solid var(--amber);">${d.bonus}</span>`;
+    tr.innerHTML = `<td><strong>${d.draw_date}</strong></td><td>${ballsHtml}</td><td>${bonusHtml}</td><td>${d.jackpot}</td><td>${d.outcome || "—"}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  initGA();
+  loop();
+}
+
+document.getElementById("toggleBtn").addEventListener("click", () => {
+  running = !running;
+  document.getElementById("toggleBtn").textContent = running ? "Pause" : "Resume";
+  setStatus(running ? "running" : "", running ? "Evolving…" : "Paused");
+});
+document.getElementById("resetBtn").addEventListener("click", () => {
+  running = true;
+  document.getElementById("toggleBtn").textContent = "Pause";
+  initGA();
+});
+document.getElementById("modeSelect").addEventListener("change", (e) => {
+  mode = e.target.value;
+  running = true;
+  document.getElementById("toggleBtn").textContent = "Pause";
+  initGA();
+});
+document.getElementById("popSlider").addEventListener("input", (e) => {
+  popSize = parseInt(e.target.value, 10);
+  document.getElementById("popVal").textContent = popSize;
+});
+document.getElementById("mutSlider").addEventListener("input", (e) => {
+  mutRate = parseFloat(e.target.value);
+  document.getElementById("mutVal").textContent = mutRate.toFixed(2);
+});
+
+boot();
+</script>
+</body>
+</html>
