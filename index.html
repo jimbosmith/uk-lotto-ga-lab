@@ -122,6 +122,21 @@
     background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3);
     color: #fde68a; border-radius: 10px; padding: 10px 14px; font-size: 0.82rem;
   }
+  .pred-lock-wrap { position: relative; min-height: 68px; display: flex; align-items: center; }
+  .pred-blurred { filter: blur(11px); user-select: none; pointer-events: none; opacity: 0.72; }
+  .lock-overlay {
+    position: absolute; inset: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    background: rgba(11, 15, 25, 0.76); backdrop-filter: blur(4px);
+    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 10px 14px;
+  }
+  .lock-overlay.hidden { display: none; }
+  .lock-overlay input[type=password] {
+    background: #0d1322; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 11px; font-size: 0.85rem; width: 155px; outline: none;
+  }
+  .lock-overlay input[type=password]:focus { border-color: var(--cyan); }
+  .lock-err { color: var(--rose); font-size: 0.78rem; font-weight: 600; }
+  .relock-btn { padding: 4px 10px; font-size: 0.76rem; }
 </style>
 </head>
 <body>
@@ -158,9 +173,20 @@
           <div class="card-title">Predicted Next Draw (Saturday 12 Dec 2026)</div>
           <div class="card-sub">Best evolved genome applied to the latest 7 draws (18 Nov – 9 Dec 2026)</div>
         </div>
-        <div class="card-sub">Gen <strong id="genCounter" style="color:var(--cyan);font-size:1rem;">0</strong></div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button id="relockBtn" class="relock-btn" style="display:none;">Lock</button>
+          <div class="card-sub">Gen <strong id="genCounter" style="color:var(--cyan);font-size:1rem;">0</strong></div>
+        </div>
       </div>
-      <div id="nextPredBalls" class="balls-row"></div>
+      <div class="pred-lock-wrap">
+        <div id="nextPredBalls" class="balls-row pred-blurred"></div>
+        <form id="unlockForm" class="lock-overlay" autocomplete="off">
+          <span style="font-size:0.84rem;font-weight:700;color:#f8fafc;">Locked Prediction</span>
+          <input id="pwInput" type="password" placeholder="Enter password…" aria-label="Password">
+          <button type="submit" class="primary" style="padding:7px 13px;">Unlock</button>
+          <span id="lockErr" class="lock-err"></span>
+        </form>
+      </div>
       <div class="stats-grid">
         <div class="stat-box">
           <div class="stat-label" id="kpi1Label">Target 8th Match</div>
@@ -273,6 +299,36 @@ let bestWeights = null;
 let bestTrainScore = -Infinity;
 let history = [];
 let rafId = null;
+let predUnlocked = false;
+let latestNextPred = [];
+// FNV-1a 32-bit hash of lowercase password
+function hashStr(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16);
+}
+const TARGET_PW_HASH = "c944ea21";
+
+function renderNextPred() {
+  const el = document.getElementById("nextPredBalls");
+  if (!predUnlocked) {
+    el.classList.add("pred-blurred");
+    el.innerHTML = "";
+    const placeholders = ["c-white", "c-blue", "c-pink", "c-green", "c-yellow", "c-purple"];
+    for (const c of placeholders) {
+      const b = document.createElement("div");
+      b.className = `ball ${c}`;
+      b.textContent = "?";
+      el.appendChild(b);
+    }
+  } else {
+    el.classList.remove("pred-blurred");
+    renderBalls(el, latestNextPred);
+  }
+}
 
 function ballColorClass(n) {
   if (n <= 9) return "c-white";
@@ -497,8 +553,8 @@ function stepGeneration() {
   const predTarget = predictBalls(windowsFeats[lastIdx], bestWeights);
   renderBalls(document.getElementById("predTargetBalls"), predTarget, windowsTargets[lastIdx]);
 
-  const nextPred = predictBalls(latest7Feats, bestWeights);
-  renderBalls(document.getElementById("nextPredBalls"), nextPred);
+  latestNextPred = predictBalls(latest7Feats, bestWeights);
+  renderNextPred();
 
   renderWeights(bestWeights);
   drawChart();
@@ -508,7 +564,8 @@ function stepGeneration() {
     running = false;
     document.getElementById("toggleBtn").textContent = "Resume";
     setStatus("converged", `Matched 6/6 in Gen ${generation}`);
-    logMsg(`<span class="gen">Gen ${generation}</span> <span class="hit">CONVERGED 6/6!</span> Applied genome to latest 7 draws → [${nextPred.join(", ")}] (Prev 172 avg: ${oos.avg.toFixed(3)})`);
+    const predText = predUnlocked ? `[${latestNextPred.join(", ")}]` : "[locked]";
+    logMsg(`<span class="gen">Gen ${generation}</span> <span class="hit">CONVERGED 6/6!</span> Applied genome to latest 7 draws → ${predText} (Prev 172 avg: ${oos.avg.toFixed(3)})`);
     return;
   }
 
@@ -691,7 +748,28 @@ document.getElementById("mutSlider").addEventListener("input", (e) => {
   mutRate = parseFloat(e.target.value);
   document.getElementById("mutVal").textContent = mutRate.toFixed(2);
 });
+document.getElementById("unlockForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const val = document.getElementById("pwInput").value.trim().toLowerCase();
+  if (hashStr(val) === TARGET_PW_HASH) {
+    predUnlocked = true;
+    document.getElementById("unlockForm").classList.add("hidden");
+    document.getElementById("relockBtn").style.display = "inline-block";
+    document.getElementById("lockErr").textContent = "";
+    document.getElementById("pwInput").value = "";
+    renderNextPred();
+  } else {
+    document.getElementById("lockErr").textContent = "Incorrect password";
+  }
+});
+document.getElementById("relockBtn").addEventListener("click", () => {
+  predUnlocked = false;
+  document.getElementById("unlockForm").classList.remove("hidden");
+  document.getElementById("relockBtn").style.display = "none";
+  renderNextPred();
+});
 
+renderNextPred();
 boot();
 </script>
 </body>
