@@ -91,60 +91,60 @@
   },
   "theoretical_random_avg_matches": 0.6102,
   "multi_window_ga": {
-    "generations_run": 100,
+    "generations_run": 80,
     "train_120_windows": {
       "tests": 120,
-      "avg_matches": 0.9,
+      "avg_matches": 0.9083,
       "hits_3plus": 5,
       "exact_6_wins": 0,
-      "best_hit": 3,
+      "best_hit": 4,
       "match_distribution": {
-        "0": 42,
-        "1": 53,
-        "2": 20,
-        "3": 5,
-        "4": 0,
+        "0": 39,
+        "1": 60,
+        "2": 16,
+        "3": 3,
+        "4": 2,
         "5": 0,
         "6": 0
       }
     },
     "out_of_sample_53_windows": {
       "tests": 53,
-      "avg_matches": 0.5094,
-      "hits_3plus": 0,
+      "avg_matches": 0.5849,
+      "hits_3plus": 1,
       "exact_6_wins": 0,
-      "best_hit": 2,
+      "best_hit": 4,
       "match_distribution": {
-        "0": 29,
-        "1": 21,
-        "2": 3,
+        "0": 27,
+        "1": 23,
+        "2": 2,
         "3": 0,
-        "4": 0,
+        "4": 1,
         "5": 0,
         "6": 0
       }
     },
     "evolved_weights": {
-      "freq_7": -1.048,
-      "recency_7": 1.1621,
-      "bonus_7": 1.1531,
-      "absence_7": -1.7555,
-      "neighbor_7": -0.1327,
-      "decade_heat_7": 0.073,
-      "odd_parity_7": -0.5877,
-      "mod10_heat_7": -2.031,
-      "mod7_heat_7": 1.145,
-      "ball_norm": -1.3017,
-      "ball_quad": 1.0606,
-      "sin_phase": -0.1351
+      "freq_7": 0.0138,
+      "recency_7": -0.5162,
+      "bonus_7": 0.1059,
+      "absence_7": 0.0624,
+      "last_draw_hit": -0.0447,
+      "neighbor_1_7": -0.7375,
+      "neighbor_2_7": -0.0624,
+      "decade_heat_7": 0.211,
+      "odd_parity_7": 0.0396,
+      "mod10_heat_7": 0.0816,
+      "mod7_heat_7": 0.3184,
+      "window_cooccur": -0.1192
     },
     "next_draw_prediction": [
-      2,
       3,
-      5,
       6,
-      8,
-      9
+      36,
+      39,
+      58,
+      59
     ]
   },
   "exact_fit_7to8_ga": {
@@ -158,40 +158,40 @@
       51
     ],
     "target_predicted_balls": [
-      40,
-      41,
-      50,
-      51,
-      56,
-      57
+      9,
+      10,
+      11,
+      13,
+      17,
+      51
     ],
-    "generations_run": 400,
+    "generations_run": 250,
     "single_window_fit": {
       "tests": 1,
-      "avg_matches": 3.0,
+      "avg_matches": 4.0,
       "hits_3plus": 1,
       "exact_6_wins": 0,
-      "best_hit": 3,
+      "best_hit": 4,
       "match_distribution": {
         "0": 0,
         "1": 0,
         "2": 0,
-        "3": 1,
-        "4": 0,
+        "3": 0,
+        "4": 1,
         "5": 0,
         "6": 0
       }
     },
     "historical_172_windows_check": {
       "tests": 172,
-      "avg_matches": 0.593,
+      "avg_matches": 0.5291,
       "hits_3plus": 1,
       "exact_6_wins": 0,
       "best_hit": 3,
       "match_distribution": {
-        "0": 84,
-        "1": 75,
-        "2": 12,
+        "0": 96,
+        "1": 62,
+        "2": 13,
         "3": 1,
         "4": 0,
         "5": 0,
@@ -199,26 +199,26 @@
       }
     },
     "evolved_weights": {
-      "freq_7": -1.1119,
-      "recency_7": 0.0285,
-      "bonus_7": -1.5935,
-      "absence_7": 1.2258,
-      "neighbor_7": 0.7929,
-      "decade_heat_7": -1.4994,
-      "odd_parity_7": -0.8871,
-      "mod10_heat_7": -0.9715,
-      "mod7_heat_7": 1.7763,
-      "ball_norm": 1.5992,
-      "ball_quad": -1.1398,
-      "sin_phase": 0.4898
+      "freq_7": 0.3113,
+      "recency_7": 0.051,
+      "bonus_7": 0.0091,
+      "absence_7": 0.1847,
+      "last_draw_hit": 0.0463,
+      "neighbor_1_7": 0.0802,
+      "neighbor_2_7": 0.3571,
+      "decade_heat_7": -0.1029,
+      "odd_parity_7": 0.6941,
+      "mod10_heat_7": -0.2834,
+      "mod7_heat_7": 0.2008,
+      "window_cooccur": 0.3423
     },
     "next_draw_prediction": [
-      40,
+      7,
+      9,
+      11,
       43,
-      48,
-      56,
-      57,
-      58
+      47,
+      53
     ]
   }
 }
