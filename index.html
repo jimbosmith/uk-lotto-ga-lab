@@ -122,6 +122,18 @@
     background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3);
     color: #fde68a; border-radius: 10px; padding: 10px 14px; font-size: 0.82rem;
   }
+  .methodology-banner {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(168, 85, 247, 0.08));
+    border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 12px; padding: 13px 18px;
+    font-size: 0.86rem; color: #dbe7f8; line-height: 1.55;
+  }
+  .methodology-banner strong { color: #f8fafc; }
+  .methodology-tag {
+    display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--cyan); background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 2px 8px;
+    margin-right: 8px; vertical-align: 1px;
+  }
   .pred-lock-wrap { position: relative; min-height: 68px; display: flex; align-items: center; }
   .pred-blurred { filter: blur(11px); user-select: none; pointer-events: none; opacity: 0.72; }
   .lock-overlay {
@@ -164,6 +176,11 @@
       <button id="resetBtn">Reset &amp; Re-Evolve</button>
     </div>
   </header>
+
+  <section class="methodology-banner" aria-label="Prediction Methodology">
+    <span class="methodology-tag">Methodology</span>
+    This system applies an <strong>L2-normalized real-coded genetic algorithm</strong> over a rolling <strong>7-draw feature tensor</strong> (12 zero-leakage temporal, adjacency, modular, and co-occurrence signals across balls 1–59), optimizing candidate weight vectors via <strong>tournament selection, blend crossover, Gaussian mutation, and scale-invariant rank-based fitness</strong> to project the top-6 highest-scoring numbers for the 8th draw while continuously benchmarking out-of-sample generalization against the theoretical uniform random baseline (<em>E</em>[<em>X</em>] = 36/59 ≈ 0.610).
+  </section>
 
   <!-- Hero Prediction + Target Match -->
   <div class="grid-2">
