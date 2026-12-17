@@ -1116,14 +1116,14 @@ function drawLineage(dtSec = 0.016) {
     const x1 = helixCx + Math.sin(theta) * amp;
     const x2 = helixCx - Math.sin(theta) * amp;
     const depth = (Math.cos(theta) + 1) * 0.5;
-    ctx.strokeStyle = `rgba(148, 163, 184, ${0.08 + depth * 0.14})`;
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = `rgba(148, 163, 184, ${0.025 + depth * 0.045})`;
+    ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
 
-    ctx.fillStyle = `rgba(56, 189, 248, ${0.18 + depth * 0.5})`;
-    ctx.beginPath(); ctx.arc(x1, y, 2 + depth * 1.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(168, 85, 247, ${0.18 + (1 - depth) * 0.5})`;
-    ctx.beginPath(); ctx.arc(x2, y, 2 + (1 - depth) * 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.04 + depth * 0.11})`;
+    ctx.beginPath(); ctx.arc(x1, y, 1.6 + depth * 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(168, 85, 247, ${0.04 + (1 - depth) * 0.11})`;
+    ctx.beginPath(); ctx.arc(x2, y, 1.6 + (1 - depth) * 1.1, 0, Math.PI * 2); ctx.fill();
   }
 
   if (sp) {
