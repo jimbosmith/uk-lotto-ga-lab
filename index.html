@@ -141,16 +141,27 @@
   .pred-lock-wrap { position: relative; min-height: 68px; display: flex; align-items: center; }
   .pred-blurred { filter: blur(11px); user-select: none; pointer-events: none; opacity: 0.72; }
   .lock-overlay {
-    position: absolute; inset: -4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
-    background: rgba(11, 15, 25, 0.78); backdrop-filter: blur(4px);
-    border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 10px 14px;
+    position: absolute; inset: -6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    background: rgba(11, 15, 25, 0.84); backdrop-filter: blur(5px);
+    border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 12px; padding: 12px 14px;
+    text-align: center;
   }
   .lock-overlay.hidden { display: none; }
+  .reveal-hint {
+    font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: #7dd3fc; display: inline-flex; align-items: center; gap: 6px;
+  }
   .reveal-btn {
     padding: 10px 16px; font-size: 0.84rem; line-height: 1.35; text-align: center;
     white-space: normal; max-width: 100%;
-    box-shadow: 0 4px 16px rgba(2, 132, 199, 0.35);
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.35), 0 4px 14px rgba(2, 132, 199, 0.45);
+    animation: revealPulse 2.4s ease-in-out infinite;
   }
+  @keyframes revealPulse {
+    0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.32), 0 4px 12px rgba(2, 132, 199, 0.4); }
+    50% { box-shadow: 0 0 26px rgba(56, 189, 248, 0.65), 0 4px 18px rgba(37, 99, 235, 0.55); }
+  }
+  .pred-lock-wrap { position: relative; min-height: 98px; display: flex; align-items: center; }
   .relock-btn { padding: 4px 10px; font-size: 0.76rem; }
   .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   @media (max-width: 640px) {
@@ -204,24 +215,7 @@
     </div>
   </header>
 
-  <!-- Graphical Parent-Child Genetic Lineage (Top Hero Visual) -->
-  <div class="card">
-    <div class="card-header" style="flex-wrap:wrap;">
-      <div>
-        <div class="card-title">Live Genetic Processing Reactor (Selection → Crossover → Mutation → Promotion)</div>
-      </div>
-      <div class="legend-dots">
-        <span><i class="ldot" style="background:#38bdf8;"></i>Parent A</span>
-        <span><i class="ldot" style="background:#a855f7;"></i>Parent B</span>
-        <span><i class="ldot" style="background:#f59e0b;"></i>Mutation Spark</span>
-        <span><i class="ldot" style="background:#22c55e;"></i>Elite / Promoted</span>
-        <span><i class="ldot" style="background:#f43f5e;"></i>Culled</span>
-      </div>
-    </div>
-    <canvas id="lineageCanvas" width="1180" height="390"></canvas>
-  </div>
-
-  <!-- Hero Prediction + Target Match -->
+  <!-- Hero Prediction (Top of Page) + Target Match -->
   <div class="grid-2">
     <div class="card">
       <div class="card-header">
@@ -237,6 +231,7 @@
       <div class="pred-lock-wrap">
         <div id="nextPredBalls" class="balls-row pred-blurred"></div>
         <div id="unlockOverlay" class="lock-overlay">
+          <span class="reveal-hint">↓ Press to reveal the 6 predicted numbers ↓</span>
           <button id="revealBtn" type="button" class="primary reveal-btn">If I win more than a million UK Pounds Sterling with this prediction I will give Jim £1000</button>
         </div>
       </div>
@@ -280,6 +275,23 @@
       </div>
       <div class="log-box" id="logBox"></div>
     </div>
+  </div>
+
+  <!-- Graphical Parent-Child Genetic Lineage -->
+  <div class="card">
+    <div class="card-header" style="flex-wrap:wrap;">
+      <div>
+        <div class="card-title">Live Genetic Processing Reactor (Selection → Crossover → Mutation → Promotion)</div>
+      </div>
+      <div class="legend-dots">
+        <span><i class="ldot" style="background:#38bdf8;"></i>Parent A</span>
+        <span><i class="ldot" style="background:#a855f7;"></i>Parent B</span>
+        <span><i class="ldot" style="background:#f59e0b;"></i>Mutation Spark</span>
+        <span><i class="ldot" style="background:#22c55e;"></i>Elite / Promoted</span>
+        <span><i class="ldot" style="background:#f43f5e;"></i>Culled</span>
+      </div>
+    </div>
+    <canvas id="lineageCanvas" width="1180" height="390"></canvas>
   </div>
 
   <!-- Technical Methodology Banner (Swapped Below Prediction Cards) -->
