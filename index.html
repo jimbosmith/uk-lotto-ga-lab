@@ -160,13 +160,13 @@
   <header>
     <div class="title-block">
       <h1>UK National Lottery · 7→8 Genetic Algorithm Lab</h1>
-      <p>Live evolutionary search over 180 real UK Lotto draws (22 Mar 2025 – 9 Dec 2026)</p>
+      <p id="headerSub">Fetching latest UK Lotto draws…</p>
     </div>
     <div class="controls">
-      <span id="statusBadge" class="badge running"><span class="dot"></span><span id="statusText">Loading CSV…</span></span>
+      <span id="statusBadge" class="badge running"><span class="dot"></span><span id="statusText">Loading live data…</span></span>
       <select id="modeSelect" title="Evolution Mode">
         <option value="multi" selected>Mode: Multi-Window GA (120 Train / 53 Test)</option>
-        <option value="exact">Mode: Exact-Fit 7→8 (Match 9 Dec 2026)</option>
+        <option id="exactModeOpt" value="exact">Mode: Exact-Fit 7→8 (Latest Draw)</option>
       </select>
       <div class="slider-group">
         <span>Pop: <strong id="popVal">80</strong></span>
@@ -191,8 +191,8 @@
     <div class="card">
       <div class="card-header">
         <div>
-          <div class="card-title">Predicted Next Draw (Saturday 12 Dec 2026)</div>
-          <div class="card-sub">Best evolved genome applied to the latest 7 draws (18 Nov – 9 Dec 2026)</div>
+          <div class="card-title" id="nextDrawTitle">Predicted Next Saturday Draw</div>
+          <div class="card-sub" id="nextDrawSub">Best evolved genome applied to the latest 7 draws</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
           <button id="relockBtn" class="relock-btn" style="display:none;">Lock</button>
@@ -239,7 +239,7 @@
         </div>
       </div>
       <div>
-        <div class="card-sub" style="margin-bottom:6px;">Actual 8th Draw (9 Dec 2026):</div>
+        <div class="card-sub" id="actualTargetLabel" style="margin-bottom:6px;">Actual Latest Draw:</div>
         <div id="actualTargetBalls" class="balls-row"></div>
       </div>
       <div>
@@ -1100,13 +1100,126 @@ function loop() {
   rafId = setTimeout(() => requestAnimationFrame(loop), mode === "exact" ? 60 : 120);
 }
 
-async function boot() {
-  const resp = await fetch("./uk_lotto_last_180_draws.csv");
+function formatDateShort(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function getNextSaturdayDraw(latestDrawIso) {
+  // Determine the next relevant Saturday UK Lotto draw in Europe/London time
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false
+  }).formatToParts(now);
+  const get = (t) => Number(parts.find(p => p.type === t).value);
+  const ukToday = new Date(Date.UTC(get("year"), get("month") - 1, get("day")));
+  const ukHour = get("hour");
+  const dow = ukToday.getUTCDay(); // 0=Sun .. 6=Sat
+  let daysToSat = (6 - dow + 7) % 7;
+  const satDate = new Date(ukToday.getTime() + daysToSat * 86400000);
+  const satIso = satDate.toISOString().slice(0, 10);
+  // If today is Saturday and draw already occurred (>=20:00 UK or already in data), roll to next Saturday
+  if (daysToSat === 0 && (ukHour >= 20 || (latestDrawIso && latestDrawIso >= satIso))) {
+    satDate.setUTCDate(satDate.getUTCDate() + 7);
+  }
+  const finalIso = satDate.toISOString().slice(0, 10);
+  const label = satDate.toLocaleDateString("en-GB", {
+    weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
+  });
+  return { iso: finalIso, label };
+}
+
+function parseLotteryArchiveHtml(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const rows = doc.querySelectorAll("tr");
+  const out = [];
+  for (const tr of rows) {
+    const link = tr.querySelector('a[href*="/lotto/results-"]');
+    if (!link) continue;
+    const m = link.getAttribute("href").match(/results-(\d{2})-(\d{2})-(\d{4})/);
+    if (!m) continue;
+    const iso = `${m[3]}-${m[2]}-${m[1]}`;
+    let ballEls = tr.querySelectorAll(".lotto-ball-round-1");
+    let bonusEl = tr.querySelector(".lotto-bonus-ball-round-1");
+    if (ballEls.length !== 6) {
+      ballEls = tr.querySelectorAll(".lotto-ball");
+      bonusEl = tr.querySelector(".lotto-bonus-ball");
+    }
+    if (ballEls.length !== 6 || !bonusEl) continue;
+    const balls = Array.from(ballEls).map(el => parseInt(el.textContent.trim(), 10)).sort((a, b) => a - b);
+    const bonus = parseInt(bonusEl.textContent.trim(), 10);
+    const tds = tr.querySelectorAll("td");
+    const lastText = tds.length ? tds[tds.length - 1].textContent.replace(/\s+/g, " ").trim() : "";
+    const jpMatch = lastText.match(/£[\d,]+/);
+    const jackpot = jpMatch ? jpMatch[0] : "";
+    let outcome = "";
+    if (/Rolldown|Rolled Down/i.test(lastText)) outcome = "Rolldown";
+    else if (/Rolled/i.test(lastText)) outcome = "Rolled";
+    else if (/Won/i.test(lastText)) outcome = "Won";
+    out.push({ draw_date: iso, balls, bonus, jackpot, outcome });
+  }
+  return out;
+}
+
+async function fetchWithTimeout(url, ms = 6000) {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+async function loadAllDraws() {
+  // 1. Try local live backend (/api/draws) when running via server.py
+  try {
+    const r = await fetchWithTimeout(`/api/draws?t=${Date.now()}`, 9000);
+    if (r.ok) {
+      const data = await r.json();
+      if (data.draws && data.draws.length >= 20) {
+        const parsed = data.draws.map(d => ({
+          draw_date: d.draw_date,
+          balls: [1,2,3,4,5,6].map(i => parseInt(d[`ball_${i}`], 10)).sort((a, b) => a - b),
+          bonus: parseInt(d.bonus_ball, 10),
+          jackpot: d.jackpot_gbp || "",
+          outcome: d.outcome || ""
+        })).sort((a, b) => a.draw_date.localeCompare(b.draw_date));
+        return { draws: parsed, source: "Live (lottery.co.uk)" };
+      }
+    }
+  } catch (_) {}
+
+  // 2. Try live client-side fetch via CORS proxy (for static GitHub Pages)
+  try {
+    const yr = new Date().getUTCFullYear();
+    const byDate = new Map();
+    for (const y of [yr, yr - 1]) {
+      const target = encodeURIComponent(`https://www.lottery.co.uk/lotto/results/archive-${y}`);
+      const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${target}`, 6500);
+      if (!r.ok) continue;
+      const html = await r.text();
+      for (const rec of parseLotteryArchiveHtml(html)) {
+        byDate.set(rec.draw_date, rec);
+      }
+      if (byDate.size >= 180) break;
+    }
+    if (byDate.size >= 50) {
+      const parsed = Array.from(byDate.values())
+        .sort((a, b) => a.draw_date.localeCompare(b.draw_date))
+        .slice(-180);
+      return { draws: parsed, source: "Live (lottery.co.uk)" };
+    }
+  } catch (_) {}
+
+  // 3. Fallback to bundled / auto-updated CSV snapshot
+  const resp = await fetch(`./uk_lotto_last_180_draws.csv?t=${Date.now()}`, { cache: "no-store" });
   const text = await resp.text();
   const lines = text.trim().split(/\r?\n/);
   const headers = lines[0].split(",");
-  draws = lines.slice(1).map(line => {
-    // Handle quoted jackpot with commas
+  const parsed = lines.slice(1).map(line => {
     const cols = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g) || [];
     const obj = {};
     headers.forEach((h, i) => obj[h.trim()] = (cols[i] || "").replace(/^"|"$/g, "").trim());
@@ -1118,6 +1231,25 @@ async function boot() {
       outcome: obj.outcome || ""
     };
   }).sort((a, b) => a.draw_date.localeCompare(b.draw_date));
+  return { draws: parsed, source: "Updated CSV archive" };
+}
+
+async function boot() {
+  const loaded = await loadAllDraws();
+  draws = loaded.draws;
+
+  const oldestIso = draws[0].draw_date;
+  const newestIso = draws[draws.length - 1].draw_date;
+  const nextSat = getNextSaturdayDraw(newestIso);
+
+  document.getElementById("headerSub").textContent =
+    `${loaded.source} · ${draws.length} UK Lotto draws (${formatDateShort(oldestIso)} – ${formatDateShort(newestIso)})`;
+  document.getElementById("nextDrawTitle").textContent =
+    `Predicted Next Saturday Draw (${nextSat.label})`;
+  document.getElementById("exactModeOpt").textContent =
+    `Mode: Exact-Fit 7→8 (Match ${formatDateShort(newestIso)})`;
+  document.getElementById("actualTargetLabel").textContent =
+    `Actual Latest Draw (${formatDateShort(newestIso)}):`;
 
   for (let i = 7; i < draws.length; i++) {
     windowsFeats.push(extractFeatures(draws.slice(i - 7, i)));
@@ -1128,6 +1260,9 @@ async function boot() {
   const latest7 = draws.slice(-7);
   latest7Feats = extractFeatures(latest7);
   latestPrevSet = new Set(latest7[latest7.length - 1].balls);
+
+  document.getElementById("nextDrawSub").textContent =
+    `Best evolved genome applied to the latest 7 draws (${formatDateShort(latest7[0].draw_date)} – ${formatDateShort(newestIso)})`;
 
   // Populate latest 7 table (newest first)
   const tbody = document.getElementById("latestDrawsBody");

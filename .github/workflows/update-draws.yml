@@ -1,0 +1,27 @@
+name: Update UK Lotto Draws CSV
+
+on:
+  schedule:
+    # Run every Thursday & Sunday at 01:00 UTC (after Wed & Sat UK Lotto draws)
+    - cron: "0 1 * * 0,4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-csv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch latest 180 UK Lotto draws
+        run: python fetch_draws.py
+      - name: Commit updated CSV if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add uk_lotto_last_180_draws.csv
+          git diff --cached --quiet || (git commit -m "Auto-update latest 180 UK Lotto draws" && git push)
