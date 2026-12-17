@@ -141,17 +141,16 @@
   .pred-lock-wrap { position: relative; min-height: 68px; display: flex; align-items: center; }
   .pred-blurred { filter: blur(11px); user-select: none; pointer-events: none; opacity: 0.72; }
   .lock-overlay {
-    position: absolute; inset: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    background: rgba(11, 15, 25, 0.76); backdrop-filter: blur(4px);
+    position: absolute; inset: -4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+    background: rgba(11, 15, 25, 0.78); backdrop-filter: blur(4px);
     border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 10px 14px;
   }
   .lock-overlay.hidden { display: none; }
-  .lock-overlay input[type=password] {
-    background: #0d1322; color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 7px 11px; font-size: 0.85rem; width: 155px; outline: none;
+  .reveal-btn {
+    padding: 10px 16px; font-size: 0.84rem; line-height: 1.35; text-align: center;
+    white-space: normal; max-width: 100%;
+    box-shadow: 0 4px 16px rgba(2, 132, 199, 0.35);
   }
-  .lock-overlay input[type=password]:focus { border-color: var(--cyan); }
-  .lock-err { color: var(--rose); font-size: 0.78rem; font-weight: 600; }
   .relock-btn { padding: 4px 10px; font-size: 0.76rem; }
   .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   @media (max-width: 640px) {
@@ -170,7 +169,7 @@
     .ball { width: 42px; height: 42px; font-size: 1rem; }
     .ball.small { width: 28px; height: 28px; font-size: 0.74rem; }
     .lock-overlay { padding: 8px 10px; gap: 6px; }
-    .lock-overlay input[type=password] { flex: 1; min-width: 110px; width: auto; }
+    .reveal-btn { padding: 9px 12px; font-size: 0.78rem; }
     #lineageCanvas { height: 620px; }
     .legend-dots { gap: 8px; font-size: 0.7rem; }
     .methodology-banner { padding: 11px 13px; font-size: 0.8rem; }
@@ -231,18 +230,15 @@
           <div class="card-sub" id="nextDrawSub">Best evolved 14-gene genome applied to the latest 9 draws</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
-          <button id="relockBtn" class="relock-btn" style="display:none;">Lock</button>
+          <button id="relockBtn" class="relock-btn" style="display:none;">Hide</button>
           <div class="card-sub">Gen <strong id="genCounter" style="color:var(--cyan);font-size:1rem;">0</strong></div>
         </div>
       </div>
       <div class="pred-lock-wrap">
         <div id="nextPredBalls" class="balls-row pred-blurred"></div>
-        <form id="unlockForm" class="lock-overlay" autocomplete="off">
-          <span style="font-size:0.84rem;font-weight:700;color:#f8fafc;">Locked Prediction</span>
-          <input id="pwInput" type="password" placeholder="Enter password…" aria-label="Password">
-          <button type="submit" class="primary" style="padding:7px 13px;">Unlock</button>
-          <span id="lockErr" class="lock-err"></span>
-        </form>
+        <div id="unlockOverlay" class="lock-overlay">
+          <button id="revealBtn" type="button" class="primary reveal-btn">If I win more than a million UK Pounds Sterling with this prediction I will give Jim £1000</button>
+        </div>
       </div>
       <div class="stats-grid">
         <div class="stat-box">
@@ -394,16 +390,6 @@ let latestBallScores = new Float64Array(59);
 let latestBallSelected = new Set();
 let predUnlocked = false;
 let latestNextPred = [];
-// FNV-1a 32-bit hash of lowercase password
-function hashStr(s) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16);
-}
-const TARGET_PW_HASH = "c944ea21";
 
 function renderNextPred() {
   const el = document.getElementById("nextPredBalls");
@@ -1717,23 +1703,15 @@ document.getElementById("mutSlider").addEventListener("input", (e) => {
   mutRate = parseFloat(e.target.value);
   document.getElementById("mutVal").textContent = mutRate.toFixed(2);
 });
-document.getElementById("unlockForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const val = document.getElementById("pwInput").value.trim().toLowerCase();
-  if (hashStr(val) === TARGET_PW_HASH) {
-    predUnlocked = true;
-    document.getElementById("unlockForm").classList.add("hidden");
-    document.getElementById("relockBtn").style.display = "inline-block";
-    document.getElementById("lockErr").textContent = "";
-    document.getElementById("pwInput").value = "";
-    renderNextPred();
-  } else {
-    document.getElementById("lockErr").textContent = "Incorrect password";
-  }
+document.getElementById("revealBtn").addEventListener("click", () => {
+  predUnlocked = true;
+  document.getElementById("unlockOverlay").classList.add("hidden");
+  document.getElementById("relockBtn").style.display = "inline-block";
+  renderNextPred();
 });
 document.getElementById("relockBtn").addEventListener("click", () => {
   predUnlocked = false;
-  document.getElementById("unlockForm").classList.remove("hidden");
+  document.getElementById("unlockOverlay").classList.remove("hidden");
   document.getElementById("relockBtn").style.display = "none";
   renderNextPred();
 });
