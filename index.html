@@ -93,7 +93,7 @@
   .stat-val.green { color: var(--green); }
 
   canvas { width: 100%; height: 240px; background: #0d1322; border: 1px solid var(--border); border-radius: 10px; display: block; }
-  #lineageCanvas { height: 280px; }
+  #lineageCanvas { height: 390px; background: radial-gradient(circle at 50% 45%, #111b33 0%, #090e1a 78%); }
   .legend-dots { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.76rem; color: var(--muted); align-items: center; }
   .legend-dots span { display: inline-flex; align-items: center; gap: 5px; }
   .ldot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -254,16 +254,17 @@
   <div class="card">
     <div class="card-header">
       <div>
-        <div class="card-title">Live Genetic Lineage (Parent → Child → Next Generation)</div>
+        <div class="card-title">Live Genetic Processing Reactor (Selection → Crossover → Mutation → Promotion)</div>
       </div>
       <div class="legend-dots">
         <span><i class="ldot" style="background:#38bdf8;"></i>Parent A</span>
         <span><i class="ldot" style="background:#a855f7;"></i>Parent B</span>
-        <span><i class="ldot" style="background:#f59e0b;"></i>Mutation</span>
-        <span><i class="ldot" style="background:#22c55e;"></i>Champion</span>
+        <span><i class="ldot" style="background:#f59e0b;"></i>Mutation Spark</span>
+        <span><i class="ldot" style="background:#22c55e;"></i>Elite / Promoted</span>
+        <span><i class="ldot" style="background:#f43f5e;"></i>Culled</span>
       </div>
     </div>
-    <canvas id="lineageCanvas" width="1160" height="280"></canvas>
+    <canvas id="lineageCanvas" width="1180" height="390"></canvas>
   </div>
 
   <!-- Live Chart + Evolved Weights -->
@@ -344,8 +345,15 @@ let population = [];
 let bestWeights = null;
 let bestTrainScore = -Infinity;
 let history = [];
-let lineageHistory = []; // last 5 generations of { gen, nodes: [{w, fit, p1, p2, elite, champ}], spotlight: {p1W, p2W, childW, alpha, mutated} }
+let lineageHistory = [];
 let rafId = null;
+let lastGenTimestamp = 0;
+let animPhase = 0; // 0..1 progress within current generation cycle
+let animTime = 0;
+let popSwarm = []; // animated particle state for population arena
+let sparks = []; // mutation & promotion particle bursts
+let latestBallScores = new Float64Array(59);
+let latestBallSelected = new Set();
 let predUnlocked = false;
 let latestNextPred = [];
 // FNV-1a 32-bit hash of lowercase password
@@ -567,6 +575,15 @@ function initGA() {
   bestWeights = null;
   history = [];
   lineageHistory = [];
+  sparks = [];
+  popSwarm = Array.from({ length: popSize }, (_, i) => ({
+    x: 0.1 + Math.random() * 0.8,
+    y: Math.random(),
+    tx: 0.1 + Math.random() * 0.8,
+    ty: i / popSize,
+    vx: 0, vy: 0,
+    elite: false, culled: false, picked: 0
+  }));
   document.getElementById("logBox").innerHTML = "";
 
   population = Array.from({ length: popSize }, () => ({
@@ -682,8 +699,23 @@ function stepGeneration() {
     return;
   }
 
-  // Breed next generation and record real parent-child lineage
+  // Update 59-ball live score telemetry for the bottom scanner strip
+  const rankedNow = rankBalls(latest7Feats, bestWeights);
+  let minS = Infinity, maxS = -Infinity;
+  for (const r of rankedNow) { if (r.s < minS) minS = r.s; if (r.s > maxS) maxS = r.s; }
+  const spanS = (maxS - minS) || 1;
+  for (const r of rankedNow) latestBallScores[r.b - 1] = (r.s - minS) / spanS;
+  latestBallSelected = new Set(latestNextPred);
+
+  // Sync animated population swarm targets (rank 0 rises to elite top, bottom sinks to cull zone)
   const eliteN = Math.max(4, Math.floor(popSize * 0.12));
+  if (popSwarm.length !== popSize) {
+    popSwarm = Array.from({ length: popSize }, (_, i) => ({
+      x: 0.12 + Math.random() * 0.76, y: i / popSize,
+      tx: 0.12 + Math.random() * 0.76, ty: i / popSize,
+      elite: false, culled: false, picked: 0
+    }));
+  }
   const nextPop = scored.slice(0, eliteN).map((x, rankIdx) => ({
     w: x.w.slice(),
     p1: rankIdx,
@@ -693,9 +725,13 @@ function stepGeneration() {
     mutated: []
   }));
   let spotlight = null;
+  const pickedA = new Set();
+  const pickedB = new Set();
   while (nextPop.length < popSize) {
     const t1 = tournamentWithRank(scored, 4);
     const t2 = tournamentWithRank(scored, 4);
+    pickedA.add(t1.rank);
+    pickedB.add(t2.rank);
     const child = new Array(N_FEAT);
     const alphaArr = new Array(N_FEAT);
     const mutated = [];
@@ -720,14 +756,28 @@ function stepGeneration() {
     };
     if (!spotlight && t1.rank !== t2.rank) {
       spotlight = {
+        p1Rank: t1.rank,
+        p2Rank: t2.rank,
         p1W: t1.item.w.slice(),
         p2W: t2.item.w.slice(),
         childW: normChild.slice(),
         alpha: alphaArr,
-        mutated
+        mutated,
+        promoted: true,
+        childScore: mode === "exact" ? `${top.hits}/6` : top.avg.toFixed(2)
       };
     }
     nextPop.push(rec);
+  }
+
+  for (let i = 0; i < popSwarm.length; i++) {
+    const p = popSwarm[i];
+    const normRank = i / Math.max(1, popSize - 1);
+    p.ty = 0.08 + normRank * 0.84;
+    p.tx = 0.1 + ((i * 37 + generation * 13) % 80) / 100;
+    p.elite = i < eliteN;
+    p.culled = i > popSize * 0.72;
+    p.picked = (spotlight && i === spotlight.p1Rank) ? 1 : (spotlight && i === spotlight.p2Rank) ? 2 : 0;
   }
 
   // Snapshot top 6 ranked nodes for the visual pedigree & promotion flow
@@ -741,7 +791,6 @@ function stepGeneration() {
     label: mode === "exact" ? `${x.hits}/6` : x.avg.toFixed(2),
     mutCount: x.ind.mutated ? x.ind.mutated.length : 0
   }));
-  // Pick the best-fit newly bred child for the right-hand spotlight chamber
   let bestChildSpotlight = spotlight;
   for (let r = 0; r < scored.length; r++) {
     const x = scored[r];
@@ -749,6 +798,8 @@ function stepGeneration() {
       const prevNodes = lineageHistory[lineageHistory.length - 1].allWeights;
       if (prevNodes && prevNodes[x.ind.p1] && prevNodes[x.ind.p2]) {
         bestChildSpotlight = {
+          p1Rank: x.ind.p1,
+          p2Rank: x.ind.p2,
           p1W: prevNodes[x.ind.p1],
           p2W: prevNodes[x.ind.p2],
           childW: x.w.slice(),
@@ -768,8 +819,25 @@ function stepGeneration() {
     spotlight: bestChildSpotlight
   });
   if (lineageHistory.length > 5) lineageHistory.shift();
-  drawLineage();
 
+  // Spawn fresh mutation sparks for the new generation
+  if (bestChildSpotlight && bestChildSpotlight.mutated) {
+    for (const gIdx of bestChildSpotlight.mutated) {
+      for (let s = 0; s < 7; s++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 0.8 + Math.random() * 2.6;
+        sparks.push({
+          geneIdx: gIdx,
+          dx: 0, dy: 0,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 1.0,
+          color: Math.random() < 0.5 ? "#f59e0b" : "#fde68a"
+        });
+      }
+    }
+  }
+  animPhase = 0;
   population = nextPop;
 }
 
@@ -838,51 +906,279 @@ function drawChromosomeBar(ctx, x, y, w, h, weights, opts = {}) {
   }
 }
 
-function drawLineage() {
+function drawLineage(dtSec = 0.016) {
   const canvas = document.getElementById("lineageCanvas");
   if (!canvas || !lineageHistory.length) return;
   const ctx = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
 
-  // Subtle divider between Left (Pedigree Tree) and Right (Live Crossover Chamber)
-  const splitX = Math.floor(W * 0.62);
-  ctx.strokeStyle = "#1e293b";
+  animTime += dtSec;
+  const stepDur = mode === "exact" ? 0.52 : 0.72;
+  if (running) animPhase = Math.min(1, animPhase + dtSec / stepDur);
+
+  const mainH = H - 64; // Reserve bottom 64px for the 59-ball live score scanner
+  const col1End = Math.floor(W * 0.27);
+  const col2End = Math.floor(W * 0.65);
+
+  // Panel dividers & subtle grid
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(splitX, 14);
-  ctx.lineTo(splitX, H - 14);
+  ctx.moveTo(col1End, 14); ctx.lineTo(col1End, mainH - 8);
+  ctx.moveTo(col2End, 14); ctx.lineTo(col2End, mainH - 8);
+  ctx.moveTo(14, mainH); ctx.lineTo(W - 14, mainH);
   ctx.stroke();
 
-  // --- LEFT SIDE: 5-Generation Parent -> Child -> Parent -> Child Tree ---
+  // =========================================================================
+  // ZONE 1 (LEFT): LIVE POPULATION SWARM & TOURNAMENT SELECTION RADAR
+  // =========================================================================
+  const z1X = 16, z1W = col1End - 32, z1Y = 28, z1H = mainH - 42;
+  // Elite band (top) and Cull band (bottom)
+  const eliteBandH = z1H * 0.20;
+  const cullBandY = z1Y + z1H * 0.75;
+  ctx.fillStyle = "rgba(34, 197, 94, 0.07)";
+  ctx.fillRect(z1X, z1Y, z1W, eliteBandH);
+  ctx.fillStyle = "rgba(244, 63, 94, 0.07)";
+  ctx.fillRect(z1X, cullBandY, z1W, z1H * 0.25);
+
+  ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillText(`POPULATION (${popSize}) · TOURNAMENT`, z1X, 18);
+  ctx.fillStyle = "rgba(34, 197, 94, 0.75)";
+  ctx.fillText("ELITE POOL", z1X + 6, z1Y + 13);
+  ctx.fillStyle = "rgba(244, 63, 94, 0.75)";
+  ctx.fillText("CULLED", z1X + 6, cullBandY + 13);
+
+  // Rotating subtle radar sweep inside Zone 1
+  const sweepY = z1Y + ((animTime * 55) % z1H);
+  const sweepGrad = ctx.createLinearGradient(0, sweepY - 18, 0, sweepY + 18);
+  sweepGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+  sweepGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.14)");
+  sweepGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+  ctx.fillStyle = sweepGrad;
+  ctx.fillRect(z1X, sweepY - 18, z1W, 36);
+
+  let p1Orb = null, p2Orb = null;
+  for (let i = 0; i < popSwarm.length; i++) {
+    const p = popSwarm[i];
+    p.x += (p.tx - p.x) * 0.08;
+    p.y += (p.ty - p.y) * 0.08;
+    const ox = z1X + p.x * z1W + Math.sin(animTime * 2.2 + i) * 2.2;
+    const oy = z1Y + p.y * z1H + Math.cos(animTime * 1.9 + i * 0.7) * 1.6;
+    const r = p.picked ? 5.5 : (p.elite ? 4.0 : 2.7);
+    if (p.picked === 1) p1Orb = { x: ox, y: oy };
+    if (p.picked === 2) p2Orb = { x: ox, y: oy };
+
+    ctx.beginPath();
+    ctx.arc(ox, oy, r, 0, Math.PI * 2);
+    if (p.picked === 1) {
+      ctx.fillStyle = "#38bdf8";
+      ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 12;
+    } else if (p.picked === 2) {
+      ctx.fillStyle = "#a855f7";
+      ctx.shadowColor = "#a855f7"; ctx.shadowBlur = 12;
+    } else if (p.elite) {
+      ctx.fillStyle = "#22c55e";
+      ctx.shadowColor = "#22c55e"; ctx.shadowBlur = 6;
+    } else if (p.culled) {
+      ctx.fillStyle = "rgba(244, 63, 94, 0.45)";
+      ctx.shadowBlur = 0;
+    } else {
+      ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+      ctx.shadowBlur = 0;
+    }
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Animated tournament lock-on reticle around selected parents
+    if (p.picked) {
+      const ringR = 9 + Math.sin(animTime * 8) * 2;
+      ctx.strokeStyle = p.picked === 1 ? "#38bdf8" : "#a855f7";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(ox, oy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // =========================================================================
+  // ZONE 2 (CENTER): 3D DNA HELIX CROSSOVER & MUTATION REACTOR
+  // =========================================================================
+  const latest = lineageHistory[lineageHistory.length - 1];
+  const sp = latest.spotlight;
+  const rx = col1End + 20;
+  const rw = col2End - col1End - 40;
+  const pW = Math.floor((rw - 20) / 2);
+  const barH = 34;
+  const pY = 44;
+  const cW = Math.min(rw - 16, 300);
+  const cX = rx + (rw - cW) / 2;
+  const cY = mainH - 64;
+  const p1X = rx;
+  const p2X = rx + rw - pW;
+
+  ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#94a3b8";
+  const phaseLabel = animPhase < 0.35 ? "PHASE 1 · SELECT" : (animPhase < 0.72 ? "PHASE 2 · CROSSOVER & MUTATE" : "PHASE 3 · PROMOTE");
+  ctx.fillText(phaseLabel, rx + rw / 2, 18);
+
+  // Flying energy beam from Zone 1 tournament winners into Parent A & Parent B slots
+  if (p1Orb) {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.38)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(p1Orb.x, p1Orb.y);
+    ctx.quadraticCurveTo(col1End, pY, p1X, pY + barH / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (p2Orb) {
+    ctx.strokeStyle = "rgba(168, 85, 247, 0.38)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(p2Orb.x, p2Orb.y);
+    ctx.quadraticCurveTo(col1End, pY + 25, p2X, pY + barH / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Animated 3D rotating DNA double-helix backdrop in center of reactor
+  const helixCx = rx + rw / 2;
+  const helixTop = pY + barH + 10;
+  const helixBot = cY - 10;
+  const helixSteps = 18;
+  for (let s = 0; s < helixSteps; s++) {
+    const t = s / (helixSteps - 1);
+    const y = helixTop + t * (helixBot - helixTop);
+    const theta = t * Math.PI * 2.4 + animTime * 3.8;
+    const amp = 46;
+    const x1 = helixCx + Math.sin(theta) * amp;
+    const x2 = helixCx - Math.sin(theta) * amp;
+    const depth = (Math.cos(theta) + 1) * 0.5;
+    ctx.strokeStyle = `rgba(148, 163, 184, ${0.08 + depth * 0.14})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.18 + depth * 0.5})`;
+    ctx.beginPath(); ctx.arc(x1, y, 2 + depth * 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(168, 85, 247, ${0.18 + (1 - depth) * 0.5})`;
+    ctx.beginPath(); ctx.arc(x2, y, 2 + (1 - depth) * 1.8, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (sp) {
+    // Gene conduits + animated traveling photon pulses from Parent A/B -> Child
+    const travelT = Math.min(1, Math.max(0, (animPhase - 0.1) / 0.72));
+    for (let i = 0; i < N_FEAT; i++) {
+      const fromA = sp.alpha[i] >= 0.5;
+      const isMut = sp.mutated.includes(i);
+      const srcX = (fromA ? p1X : p2X) + 4 + ((i + 0.5) / N_FEAT) * (pW - 8);
+      const srcY = pY + barH;
+      const dstX = cX + 4 + ((i + 0.5) / N_FEAT) * (cW - 8);
+      const dstY = cY;
+      const midY = (srcY + dstY) / 2;
+
+      ctx.strokeStyle = isMut
+        ? "rgba(245, 158, 11, 0.78)"
+        : (fromA ? "rgba(56, 189, 248, 0.35)" : "rgba(168, 85, 247, 0.35)");
+      ctx.lineWidth = isMut ? 2.0 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(srcX, srcY);
+      ctx.bezierCurveTo(srcX, midY, dstX, midY, dstX, dstY);
+      ctx.stroke();
+
+      // Traveling gene packet along the Bezier curve
+      const u = (travelT + i * 0.04) % 1;
+      const inv = 1 - u;
+      const px = inv*inv*inv*srcX + 3*inv*inv*u*srcX + 3*inv*u*u*dstX + u*u*u*dstX;
+      const py = inv*inv*inv*srcY + 3*inv*inv*u*midY + 3*inv*u*u*midY + u*u*u*dstY;
+      ctx.save();
+      ctx.fillStyle = isMut ? "#fbbf24" : (fromA ? "#38bdf8" : "#c084fc");
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = isMut ? 12 : 8;
+      ctx.beginPath();
+      ctx.arc(px, py, isMut ? 3.8 : 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawChromosomeBar(ctx, p1X, pY, pW, barH, sp.p1W, { borderColor: "#38bdf8", tint: "cyan", glow: "rgba(56, 189, 248, 0.35)" });
+    drawChromosomeBar(ctx, p2X, pY, pW, barH, sp.p2W, { borderColor: "#a855f7", tint: "purple", glow: "rgba(168, 85, 247, 0.35)" });
+    drawChromosomeBar(ctx, cX, cY, cW, barH + 4, sp.childW, {
+      borderColor: sp.promoted ? "#22c55e" : "#38bdf8",
+      alphaArr: sp.alpha,
+      mutated: sp.mutated,
+      glow: sp.promoted ? "rgba(34, 197, 94, 0.55)" : "rgba(56, 189, 248, 0.35)"
+    });
+
+    // Update & render amber mutation sparks exploding off mutated gene beads
+    for (let s = sparks.length - 1; s >= 0; s--) {
+      const sk = sparks[s];
+      sk.dx += sk.vx;
+      sk.dy += sk.vy;
+      sk.vy += 0.04;
+      sk.life -= dtSec * 1.9;
+      if (sk.life <= 0) { sparks.splice(s, 1); continue; }
+      const gx = cX + 4 + ((sk.geneIdx + 0.5) / N_FEAT) * (cW - 8);
+      const gy = cY + barH / 2;
+      ctx.fillStyle = sk.color;
+      ctx.globalAlpha = Math.max(0, sk.life);
+      ctx.beginPath();
+      ctx.arc(gx + sk.dx, gy + sk.dy, 2.2 * sk.life + 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillText("BEST PARENT A", p1X + pW / 2, pY - 8);
+    ctx.fillStyle = "#a855f7";
+    ctx.fillText("SELECTED PARENT B", p2X + pW / 2, pY - 8);
+    ctx.fillStyle = sp.promoted ? "#22c55e" : "#94a3b8";
+    const childTag = sp.promoted ? `BEST CHILD (${sp.childScore}) ↑ PROMOTED TO PARENT` : `OFFSPRING (${sp.childScore || ""})`;
+    ctx.fillText(childTag, cX + cW / 2, cY + barH + 18);
+  }
+
+  // =========================================================================
+  // ZONE 3 (RIGHT): 5-GENERATION CHAMPION SUCCESSION TREE WITH LIVE PULSES
+  // =========================================================================
   const gens = lineageHistory;
-  const colPadL = 24, colPadR = 24;
-  const treeW = splitX - colPadL - colPadR;
-  const nodeW = 92, nodeH = 26;
+  const z3X = col2End + 18, z3W = W - col2End - 34;
+  const nodeW = 62, nodeH = 22;
   const cols = gens.length;
   const colPositions = [];
 
+  ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#22c55e";
+  ctx.fillText("GENERATIONAL SUCCESSION", z3X, 18);
+
   for (let c = 0; c < cols; c++) {
     const cx = cols === 1
-      ? colPadL + treeW / 2 - nodeW / 2
-      : colPadL + (c / (Math.max(4, cols - 1))) * (treeW - nodeW);
+      ? z3X + z3W / 2 - nodeW / 2
+      : z3X + (c / Math.max(4, cols - 1)) * (z3W - nodeW);
     const nodes = gens[c].nodes;
     const rows = [];
-    const topY = 34;
-    const gapY = (H - topY - 22 - nodes.length * nodeH) / Math.max(1, nodes.length - 1);
+    const topY = 40;
+    const gapY = (mainH - topY - 18 - nodes.length * nodeH) / Math.max(1, nodes.length - 1);
     for (let r = 0; r < nodes.length; r++) {
       rows.push({ x: cx, y: topY + r * (nodeH + gapY), node: nodes[r] });
     }
     colPositions.push({ gen: gens[c].gen, x: cx, rows });
   }
 
-  // Draw glowing parent -> child bezier curves between consecutive generations
+  // Glowing parent -> child Bezier curves + traveling promotion photons
   for (let c = 1; c < colPositions.length; c++) {
     const prev = colPositions[c - 1].rows;
     const curr = colPositions[c].rows;
     for (const child of curr) {
       const cy = child.y + nodeH / 2;
-      const drawCurve = (pIdx, color, width) => {
+      const drawCurve = (pIdx, color, width, pulse) => {
         if (pIdx < 0 || pIdx >= prev.length) return;
         const p = prev[pIdx];
         const px = p.x + nodeW;
@@ -894,124 +1190,87 @@ function drawLineage() {
         ctx.moveTo(px, py);
         ctx.bezierCurveTo(midX, py, midX, cy, child.x, cy);
         ctx.stroke();
+
+        if (pulse) {
+          const u = (animTime * 1.4 + c * 0.25) % 1;
+          const inv = 1 - u;
+          const bx = inv*inv*inv*px + 3*inv*inv*u*midX + 3*inv*u*u*midX + u*u*u*child.x;
+          const by = inv*inv*inv*py + 3*inv*inv*u*py + 3*inv*u*u*cy + u*u*u*cy;
+          ctx.fillStyle = "#4ade80";
+          ctx.shadowColor = "#22c55e"; ctx.shadowBlur = 8;
+          ctx.beginPath(); ctx.arc(bx, by, 2.8, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+        }
       };
       if (child.node.elite) {
-        drawCurve(child.node.p1, child.node.champ ? "rgba(34, 197, 94, 0.85)" : "rgba(148, 163, 184, 0.35)", child.node.champ ? 2.4 : 1.2);
+        drawCurve(child.node.p1, child.node.champ ? "rgba(34, 197, 94, 0.85)" : "rgba(148, 163, 184, 0.25)", child.node.champ ? 2.2 : 1.0, child.node.champ);
       } else {
-        drawCurve(child.node.p1, "rgba(56, 189, 248, 0.72)", child.node.champ ? 2.4 : 1.5);
-        drawCurve(child.node.p2, "rgba(168, 85, 247, 0.72)", child.node.champ ? 2.4 : 1.5);
+        drawCurve(child.node.p1, "rgba(56, 189, 248, 0.62)", child.node.champ ? 2.0 : 1.2, child.node.champ);
+        drawCurve(child.node.p2, "rgba(168, 85, 247, 0.62)", child.node.champ ? 2.0 : 1.2, false);
       }
     }
   }
 
-  // Draw chromosome nodes + tiny Gen labels + Best-Fit Promotion badges
-  ctx.font = "700 11px ui-monospace, SFMono-Regular, monospace";
   ctx.textAlign = "center";
   for (let c = 0; c < colPositions.length; c++) {
     const col = colPositions[c];
+    ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
     ctx.fillStyle = c === colPositions.length - 1 ? "#38bdf8" : "#64748b";
-    ctx.fillText(`G${col.gen}`, col.x + nodeW / 2, 18);
+    ctx.fillText(`G${col.gen}`, col.x + nodeW / 2, 30);
     for (let r = 0; r < col.rows.length; r++) {
       const item = col.rows[r];
       ctx.save();
-      ctx.globalAlpha = r === 0 ? 1.0 : Math.max(0.42, 0.92 - r * 0.11);
+      ctx.globalAlpha = r === 0 ? 1.0 : Math.max(0.35, 0.88 - r * 0.12);
       drawChromosomeBar(ctx, item.x, item.y, nodeW, nodeH, item.node.w, {
         borderColor: item.node.champ ? "#22c55e" : (item.node.elite ? "#64748b" : "#38bdf8"),
-        glow: item.node.champ ? "rgba(34, 197, 94, 0.65)" : null
+        glow: item.node.champ ? "rgba(34, 197, 94, 0.6)" : null
       });
       ctx.restore();
       if (item.node.champ) {
-        // Tiny green score pill above champion + promotion arrow to next gen
-        ctx.fillStyle = "#22c55e";
-        ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
-        ctx.fillText(`★ ${item.node.label}`, item.x + nodeW / 2, item.y - 4);
-        if (c < colPositions.length - 1) {
-          const nx = colPositions[c + 1].rows[0].x;
-          const ny = item.y + nodeH / 2;
-          ctx.fillStyle = "#22c55e";
-          ctx.beginPath();
-          ctx.moveTo(nx - 2, ny);
-          ctx.lineTo(nx - 9, ny - 4.5);
-          ctx.lineTo(nx - 9, ny + 4.5);
-          ctx.closePath();
-          ctx.fill();
-        }
+        ctx.fillStyle = "#4ade80";
+        ctx.font = "700 9px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillText(`★ ${item.node.label}`, item.x + nodeW / 2, item.y + nodeH + 11);
       }
     }
   }
 
-  // --- RIGHT SIDE: Live Parent A + Parent B -> Child Crossover & Mutation ---
-  const latest = gens[gens.length - 1];
-  const sp = latest.spotlight;
-  if (!sp) return;
+  // =========================================================================
+  // BOTTOM STRIP: LIVE 59-BALL GENOME SCORING SCANNER (1..59)
+  // =========================================================================
+  const stripX = 18, stripW = W - 36, stripY = mainH + 14, stripH = 38;
+  const barW = stripW / 59;
+  const scanIdx = Math.floor((animTime * 28) % 59);
 
-  const rx = splitX + 24;
-  const rw = W - splitX - 48;
-  const pW = Math.floor((rw - 24) / 2);
-  const barH = 38;
-  const pY = 48;
-  const cW = Math.min(rw - 20, 290);
-  const cX = rx + (rw - cW) / 2;
-  const cY = H - 72;
+  ctx.font = "700 9px ui-monospace, SFMono-Regular, monospace";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#64748b";
+  ctx.fillText("LIVE 59-BALL GENOME SCORING FIELD (1 → 59)", stripX, mainH + 11);
 
-  // Parent A (left) and Parent B (right)
-  const p1X = rx;
-  const p2X = rx + rw - pW;
+  for (let b = 0; b < 59; b++) {
+    const sc = latestBallScores[b] || 0;
+    const isSel = latestBallSelected.has(b + 1);
+    const distScan = Math.min(Math.abs(b - scanIdx), 59 - Math.abs(b - scanIdx));
+    const scanBoost = distScan < 4 ? (1 - distScan / 4) * 0.35 : 0;
+    const bh = Math.max(4, (sc * 0.85 + 0.15) * (stripH - 12));
+    const bx = stripX + b * barW + 1.5;
+    const by = stripY + stripH - 10 - bh;
 
-  // Draw individual gene strands from Parent A and Parent B down to Child
-  for (let i = 0; i < N_FEAT; i++) {
-    const fromA = sp.alpha[i] >= 0.5;
-    const isMut = sp.mutated.includes(i);
-    const srcX = (fromA ? p1X : p2X) + 4 + ((i + 0.5) / N_FEAT) * (pW - 8);
-    const srcY = pY + barH;
-    const dstX = cX + 4 + ((i + 0.5) / N_FEAT) * (cW - 8);
-    const dstY = cY;
-    const midY = (srcY + dstY) / 2;
-
-    ctx.strokeStyle = isMut
-      ? "rgba(245, 158, 11, 0.9)"
-      : (fromA ? "rgba(56, 189, 248, 0.52)" : "rgba(168, 85, 247, 0.52)");
-    ctx.lineWidth = isMut ? 2.2 : 1.4;
+    ctx.fillStyle = isSel
+      ? (predUnlocked ? "#22c55e" : "#38bdf8")
+      : `rgba(56, 189, 248, ${0.18 + sc * 0.45 + scanBoost})`;
+    if (isSel) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8; }
     ctx.beginPath();
-    ctx.moveTo(srcX, srcY);
-    ctx.bezierCurveTo(srcX, midY, dstX, midY, dstX, dstY);
-    ctx.stroke();
+    ctx.roundRect(bx, by, Math.max(3, barW - 3), bh, 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (b === 0 || (b + 1) % 10 === 0 || b === 58 || (isSel && predUnlocked)) {
+      ctx.fillStyle = isSel && predUnlocked ? "#4ade80" : "#475569";
+      ctx.font = "700 9px ui-monospace, SFMono-Regular, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(String(b + 1), bx + (barW - 3) / 2, stripY + stripH + 1);
+    }
   }
-
-  // DNA Helix / Crossover ring in the middle
-  const midCenterX = rx + rw / 2;
-  const midCenterY = (pY + barH + cY) / 2;
-  ctx.fillStyle = "#0d1322";
-  ctx.strokeStyle = sp.mutated.length ? "#f59e0b" : "#38bdf8";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(midCenterX, midCenterY, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "700 13px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(sp.mutated.length ? "✦" : "×", midCenterX, midCenterY + 5);
-
-  // Draw Parent A, Parent B, and Child chromosome bars
-  drawChromosomeBar(ctx, p1X, pY, pW, barH, sp.p1W, { borderColor: "#38bdf8", tint: "cyan", glow: "rgba(56, 189, 248, 0.3)" });
-  drawChromosomeBar(ctx, p2X, pY, pW, barH, sp.p2W, { borderColor: "#a855f7", tint: "purple", glow: "rgba(168, 85, 247, 0.3)" });
-  drawChromosomeBar(ctx, cX, cY, cW, barH + 4, sp.childW, {
-    borderColor: "#22c55e",
-    alphaArr: sp.alpha,
-    mutated: sp.mutated,
-    glow: "rgba(34, 197, 94, 0.35)"
-  });
-
-  // Minimal visual labels only
-  ctx.font = "700 11px ui-monospace, SFMono-Regular, monospace";
-  ctx.fillStyle = "#38bdf8";
-  ctx.fillText("BEST PARENT A", p1X + pW / 2, pY - 10);
-  ctx.fillStyle = "#a855f7";
-  ctx.fillText("SELECTED PARENT B", p2X + pW / 2, pY - 10);
-  ctx.fillStyle = "#22c55e";
-  const childTag = sp.promoted ? `BEST CHILD (${sp.childScore}) ↑ NEXT PARENT` : `CHILD${sp.childScore ? " (" + sp.childScore + ")" : ""}`;
-  ctx.fillText(childTag, cX + cW / 2, cY + barH + 22);
 }
 
 function renderWeights(w) {
@@ -1093,11 +1352,19 @@ function drawChart() {
   plotLine("oos", "#f59e0b");
 }
 
-function loop() {
-  if (running) {
+let lastFrameTs = 0;
+function loop(ts) {
+  if (!lastFrameTs) lastFrameTs = ts;
+  const dt = Math.min(0.05, (ts - lastFrameTs) / 1000);
+  lastFrameTs = ts;
+
+  const genIntervalMs = mode === "exact" ? 520 : 720;
+  if (running && (ts - lastGenTimestamp >= genIntervalMs || generation === 0)) {
+    lastGenTimestamp = ts;
     stepGeneration();
   }
-  rafId = setTimeout(() => requestAnimationFrame(loop), mode === "exact" ? 60 : 120);
+  drawLineage(dt);
+  rafId = requestAnimationFrame(loop);
 }
 
 function formatDateShort(iso) {
@@ -1276,7 +1543,7 @@ async function boot() {
   }
 
   initGA();
-  loop();
+  requestAnimationFrame(loop);
 }
 
 document.getElementById("toggleBtn").addEventListener("click", () => {
