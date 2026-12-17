@@ -72,7 +72,7 @@ def parse_archive_html(page: str) -> list[dict]:
     return records
 
 
-def fetch_latest_draws(limit: int = 180, save_path: Path | None = DEFAULT_CSV) -> list[dict]:
+def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -> list[dict]:
     now_year = datetime.now(timezone.utc).year
     years = [now_year, now_year - 1, now_year - 2]
     by_date: dict[str, dict] = {}

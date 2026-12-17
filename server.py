@@ -24,7 +24,7 @@ class LottoHandler(SimpleHTTPRequestHandler):
 
     def _handle_api_draws(self):
         try:
-            draws = fetch_latest_draws(limit=180, save_path=DEFAULT_CSV)
+            draws = fetch_latest_draws(limit=184, save_path=DEFAULT_CSV)
             payload = {
                 "source": "live",
                 "fetched_at": datetime.now(timezone.utc).isoformat(),

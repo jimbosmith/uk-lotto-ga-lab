@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>UK National Lottery · 7→8 Genetic Algorithm Lab</title>
+<title>UK National Lottery · 8–10 Genetic Algorithm Lab</title>
 <style>
   :root {
     --bg: #0b0f19;
@@ -183,14 +183,14 @@
 <div class="container">
   <header>
     <div class="title-block">
-      <h1>UK National Lottery · 7→8 Genetic Algorithm Lab</h1>
+      <h1>UK National Lottery · 8–10 Genetic Algorithm Lab</h1>
       <p id="headerSub">Fetching latest UK Lotto draws…</p>
     </div>
     <div class="controls">
       <span id="statusBadge" class="badge running"><span class="dot"></span><span id="statusText">Loading live data…</span></span>
       <select id="modeSelect" title="Evolution Mode">
-        <option value="multi" selected>Mode: Multi-Window GA (120 Train / 53 Test)</option>
-        <option id="exactModeOpt" value="exact">Mode: Exact-Fit 7→8 (Latest Draw)</option>
+        <option value="multi" selected>Mode: Multi-Window GA (120 Train / 55 Test)</option>
+        <option id="exactModeOpt" value="exact">Mode: Exact-Fit 9→10 (Latest Draw)</option>
       </select>
       <div class="slider-group">
         <span>Pop: <strong id="popVal">80</strong></span>
@@ -228,7 +228,7 @@
       <div class="card-header">
         <div>
           <div class="card-title" id="nextDrawTitle">Predicted Next Saturday Draw</div>
-          <div class="card-sub" id="nextDrawSub">Best evolved genome applied to the latest 7 draws</div>
+          <div class="card-sub" id="nextDrawSub">Best evolved 14-gene genome applied to the latest 9 draws</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
           <button id="relockBtn" class="relock-btn" style="display:none;">Lock</button>
@@ -246,7 +246,7 @@
       </div>
       <div class="stats-grid">
         <div class="stat-box">
-          <div class="stat-label" id="kpi1Label">Target 8th Match</div>
+          <div class="stat-label" id="kpi1Label">Target 10th Match</div>
           <div class="stat-val green" id="kpi1Val">0 / 6</div>
         </div>
         <div class="stat-box">
@@ -270,8 +270,8 @@
     <div class="card">
       <div class="card-header">
         <div>
-          <div class="card-title" id="targetCardTitle">Target 8th Draw Verification (9 Dec 2026)</div>
-          <div class="card-sub" id="targetCardSub">Evolving on the preceding 7 draws (14 Nov – 5 Dec 2026) to match the 8th</div>
+          <div class="card-title" id="targetCardTitle">Target 10th Draw Verification</div>
+          <div class="card-sub" id="targetCardSub">Evolving on the preceding 9 draws to match the 10th</div>
         </div>
       </div>
       <div>
@@ -279,7 +279,7 @@
         <div id="actualTargetBalls" class="balls-row"></div>
       </div>
       <div>
-        <div class="card-sub" style="margin-bottom:6px;">GA Prediction for 8th Draw (green ring = matched):</div>
+        <div class="card-sub" style="margin-bottom:6px;">GA Prediction for 10th Draw (green ring = matched):</div>
         <div id="predTargetBalls" class="balls-row"></div>
       </div>
       <div class="log-box" id="logBox"></div>
@@ -289,7 +289,7 @@
   <!-- Technical Methodology Banner (Swapped Below Prediction Cards) -->
   <section class="methodology-banner" aria-label="Prediction Methodology">
     <span class="methodology-tag">Methodology</span>
-    This system applies an <strong>L2-normalized real-coded genetic algorithm</strong> over a rolling <strong>7-draw feature tensor</strong> (12 zero-leakage temporal, adjacency, modular, and co-occurrence signals across balls 1–59), optimizing candidate weight vectors via <strong>tournament selection, blend crossover, Gaussian mutation, and scale-invariant rank-based fitness</strong> to project the top-6 highest-scoring numbers for the 8th draw while continuously benchmarking out-of-sample generalization against the theoretical uniform random baseline (<em>E</em>[<em>X</em>] = 36/59 ≈ 0.610).
+    This system applies a <strong>14-gene L2-normalized real-coded genetic algorithm</strong> over a rolling <strong>8–10 draw feature tensor</strong> (14 zero-leakage temporal, adjacency, modular, recurrence-resonance, and pair-synergy signals across balls 1–59), optimizing candidate weight vectors via <strong>tournament selection, blend crossover, Gaussian mutation, and scale-invariant rank-based fitness</strong> to project the top-6 highest-scoring numbers for the 10th draw while continuously benchmarking out-of-sample generalization against the theoretical uniform random baseline (<em>E</em>[<em>X</em>] = 36/59 ≈ 0.610).
   </section>
 
   <!-- Live Chart + Evolved Weights -->
@@ -311,20 +311,20 @@
     <div class="card">
       <div class="card-header">
         <div>
-          <div class="card-title">Evolved 12-Gene Chromosome Weights</div>
-          <div class="card-sub">Unit-normalized feature weights (−1 to +1) scoring balls 1–59 from any 7 draws</div>
+          <div class="card-title">Evolved 14-Gene Chromosome Weights</div>
+          <div class="card-sub">Unit-normalized feature weights (−1 to +1) scoring balls 1–59 from the 8–10 draw window</div>
         </div>
       </div>
       <div id="weightsList" class="weights-list"></div>
     </div>
   </div>
 
-  <!-- Latest 7 Input Draws -->
+  <!-- Latest 9 Input Draws -->
   <div class="card">
     <div class="card-header">
       <div>
-        <div class="card-title">Latest 7 UK Lotto Input Draws</div>
-        <div class="card-sub">The 7-draw window fed into the evolved genome to generate Saturday's prediction</div>
+        <div class="card-title">Latest 9 UK Lotto Input Draws</div>
+        <div class="card-sub">The 9-draw window fed into the evolved 14-gene genome to predict the 10th (Saturday) draw</div>
       </div>
     </div>
     <div class="table-scroll">
@@ -339,10 +339,12 @@
 </div>
 
 <script>
+const WINDOW_SIZE = 9; // 9 input draws predicting the 10th (8-10 horizon)
 const FEATURE_NAMES = [
-  "7-Draw Freq", "Recency", "Bonus Ball", "Absence Gap",
+  "9-Draw Freq", "Recency", "Bonus Ball", "Absence Gap",
   "Last-Draw Hit", "Neighbors ±1", "Neighbors ±2", "Decade Heat",
-  "Odd/Even", "Mod-10 Heat", "Mod-7 Heat", "Window Co-Occur"
+  "Odd/Even", "Mod-10 Heat", "Mod-7 Heat", "Window Co-Occur",
+  "Gap Resonance", "Pair Synergy"
 ];
 const N_FEAT = FEATURE_NAMES.length;
 const RANDOM_AVG = 36 / 59; // 0.61017
@@ -379,6 +381,15 @@ let animPhase = 0; // 0..1 progress within current generation cycle
 let animTime = 0;
 let popSwarm = []; // animated particle state for population arena
 let sparks = []; // mutation & promotion particle bursts
+let shockwaves = []; // expanding energy rings on mutation / promotion
+let ambientDust = Array.from({ length: 42 }, () => ({
+  x: Math.random(), y: Math.random(),
+  vx: (Math.random() - 0.5) * 0.012,
+  vy: (Math.random() - 0.5) * 0.012,
+  r: 0.7 + Math.random() * 1.4,
+  a: 0.12 + Math.random() * 0.28
+}));
+let peakHold = new Float64Array(59);
 let latestBallScores = new Float64Array(59);
 let latestBallSelected = new Set();
 let predUnlocked = false;
@@ -445,6 +456,7 @@ function extractFeatures(win) {
   const mod10 = new Int32Array(10);
   const mod7 = new Int32Array(7);
   const cooccur = new Int32Array(60);
+  const pairSynergy = new Float64Array(60);
   let oddTotal = 0;
 
   const lastDrawSet = new Set(win[win.length - 1].balls);
@@ -465,15 +477,29 @@ function extractFeatures(win) {
       if (sharedWithLast > 0) cooccur[b] += sharedWithLast;
     }
   }
+  // Gene 14: Pair Synergy (average frequency of co-drawn partners in this window)
+  for (let i = 0; i < win.length; i++) {
+    const balls = win[i].balls;
+    for (let a = 0; a < balls.length; a++) {
+      let partnerHeat = 0;
+      for (let c = 0; c < balls.length; c++) {
+        if (a !== c) partnerHeat += freq[balls[c]];
+      }
+      pairSynergy[balls[a]] += partnerHeat / (5 * win.length);
+    }
+  }
   const oddRatio = oddTotal / (win.length * 6);
   const decSizes = [9, 10, 10, 10, 10, 10];
+  const expectedGap = 59 / 6; // ~9.83 draws geometric mean recurrence
   const feats = new Array(59);
   for (let b = 1; b <= 59; b++) {
     const dIdx = Math.floor(b / 10);
     const decRate = (dec[dIdx] / decSizes[dIdx]) / (win.length * 6 / 59);
+    const gap = lastSeen[b] === -1 ? win.length + 1 : (win.length - 1 - lastSeen[b]);
+    const gapResonance = Math.exp(-Math.pow((gap - expectedGap) / 4.5, 2));
     feats[b - 1] = [
       freq[b] / win.length,
-      rec[b] / 4.0,
+      rec[b] / 5.0,
       bonus[b],
       lastSeen[b] === -1 ? 1.0 : (win.length - 1 - lastSeen[b]) / win.length,
       lastDrawSet.has(b) ? 1.0 : 0.0,
@@ -483,7 +509,9 @@ function extractFeatures(win) {
       ((b % 2 === 1) ? oddRatio : (1 - oddRatio)) - 0.5,
       mod10[b % 10] / (win.length * 6),
       mod7[b % 7] / (win.length * 6),
-      cooccur[b] / (win.length * 6)
+      cooccur[b] / (win.length * 6),
+      gapResonance,
+      pairSynergy[b] / Math.max(1, freq[b])
     ];
   }
   return feats;
@@ -619,22 +647,23 @@ function initGA() {
   }));
 
   if (mode === "exact") {
-    document.getElementById("kpi1Label").textContent = "Target 8th Match";
-    document.getElementById("kpi2Label").textContent = "Prev 172 Avg Hits";
-    document.getElementById("targetCardTitle").textContent = `Target 8th Draw Verification (${windowsDates[windowsDates.length - 1]})`;
-    document.getElementById("targetCardSub").textContent = "Evolving on the preceding 7 draws to hit all 6 balls of the 8th draw";
+    document.getElementById("kpi1Label").textContent = "Target 10th Match";
+    document.getElementById("kpi2Label").textContent = `Prev ${windowsFeats.length - 1} Avg Hits`;
+    document.getElementById("targetCardTitle").textContent = `Target 10th Draw Verification (${windowsDates[windowsDates.length - 1]})`;
+    document.getElementById("targetCardSub").textContent = "Evolving on the preceding 9 draws to hit all 6 balls of the 10th draw";
   } else {
+    const testN = windowsFeats.length - 120;
     document.getElementById("kpi1Label").textContent = "Train 120 Avg Hits";
-    document.getElementById("kpi2Label").textContent = "Test 53 Avg Hits";
+    document.getElementById("kpi2Label").textContent = `Test ${testN} Avg Hits`;
     document.getElementById("targetCardTitle").textContent = `Latest Holdout Check (${windowsDates[windowsDates.length - 1]})`;
-    document.getElementById("targetCardSub").textContent = "Evolving across first 120 rolling 7→8 windows, tested out-of-sample on last 53";
+    document.getElementById("targetCardSub").textContent = `Evolving across first 120 rolling 9→10 windows, tested out-of-sample on last ${testN}`;
   }
 
   const lastTarget = [...windowsTargets[windowsTargets.length - 1]].sort((a, b) => a - b);
   renderBalls(document.getElementById("actualTargetBalls"), lastTarget);
 
   setStatus("running", "Evolving…");
-  logMsg(`<span class="gen">Init</span> Started ${mode === "exact" ? "Exact-Fit 7→8" : "Multi-Window 120/53"} GA (pop=${popSize}, mut=${mutRate})`);
+  logMsg(`<span class="gen">Init</span> Started ${mode === "exact" ? "Exact-Fit 9→10" : "Multi-Window 120/" + (windowsFeats.length - 120)} 14-Gene GA (pop=${popSize}, mut=${mutRate})`);
 }
 
 function setStatus(type, text) {
@@ -847,12 +876,13 @@ function stepGeneration() {
   });
   if (lineageHistory.length > 5) lineageHistory.shift();
 
-  // Spawn fresh mutation sparks for the new generation
+  // Spawn fresh mutation sparks + shockwave rings for the new generation
   if (bestChildSpotlight && bestChildSpotlight.mutated) {
     for (const gIdx of bestChildSpotlight.mutated) {
-      for (let s = 0; s < 7; s++) {
+      shockwaves.push({ kind: "mut", geneIdx: gIdx, r: 3, maxR: 28, life: 1.0, color: "#f59e0b" });
+      for (let s = 0; s < 9; s++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 0.8 + Math.random() * 2.6;
+        const spd = 0.9 + Math.random() * 2.8;
         sparks.push({
           geneIdx: gIdx,
           dx: 0, dy: 0,
@@ -862,6 +892,9 @@ function stepGeneration() {
           color: Math.random() < 0.5 ? "#f59e0b" : "#fde68a"
         });
       }
+    }
+    if (bestChildSpotlight.promoted) {
+      shockwaves.push({ kind: "promo", geneIdx: -1, r: 10, maxR: 85, life: 1.0, color: "#22c55e" });
     }
   }
   animPhase = 0;
@@ -955,6 +988,17 @@ function drawLineage(dtSec = 0.016) {
   animTime += dtSec;
   const stepDur = mode === "exact" ? 0.52 : 0.72;
   if (running) animPhase = Math.min(1, animPhase + dtSec / stepDur);
+
+  // Ambient drifting neural dust for depth & mesmerising motion
+  for (const d of ambientDust) {
+    d.x = (d.x + d.vx * dtSec + 1) % 1;
+    d.y = (d.y + d.vy * dtSec + 1) % 1;
+    const pulse = 0.65 + 0.35 * Math.sin(animTime * 2.1 + d.x * 12);
+    ctx.fillStyle = `rgba(148, 197, 255, ${d.a * pulse})`;
+    ctx.beginPath();
+    ctx.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const mainH = H - 64; // Reserve bottom 64px for the 59-ball live score scanner
   const latest = lineageHistory[lineageHistory.length - 1];
@@ -1146,18 +1190,26 @@ function drawLineage(dtSec = 0.016) {
       ctx.bezierCurveTo(srcX, midY, dstX, midY, dstX, dstY);
       ctx.stroke();
 
-      const u = (travelT + i * 0.04) % 1;
-      const inv = 1 - u;
-      const px = inv*inv*inv*srcX + 3*inv*inv*u*srcX + 3*inv*u*u*dstX + u*u*u*dstX;
-      const py = inv*inv*inv*srcY + 3*inv*inv*u*midY + 3*inv*u*u*midY + u*u*u*dstY;
-      ctx.save();
-      ctx.fillStyle = isMut ? "#fbbf24" : (fromA ? "#38bdf8" : "#c084fc");
-      ctx.shadowColor = ctx.fillStyle;
-      ctx.shadowBlur = isMut ? 12 : 8;
-      ctx.beginPath();
-      ctx.arc(px, py, isMut ? 3.5 : 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Traveling gene packet with luminous comet tail along the Bezier curve
+      const uHead = (travelT + i * 0.035) % 1;
+      for (let tail = 4; tail >= 0; tail--) {
+        const u = Math.max(0, uHead - tail * 0.032);
+        const inv = 1 - u;
+        const px = inv*inv*inv*srcX + 3*inv*inv*u*srcX + 3*inv*u*u*dstX + u*u*u*dstX;
+        const py = inv*inv*inv*srcY + 3*inv*inv*u*midY + 3*inv*u*u*midY + u*u*u*dstY;
+        const fade = (5 - tail) / 5;
+        ctx.save();
+        ctx.globalAlpha = tail === 0 ? 1.0 : fade * 0.45;
+        ctx.fillStyle = isMut ? "#fbbf24" : (fromA ? "#38bdf8" : "#c084fc");
+        if (tail === 0) {
+          ctx.shadowColor = ctx.fillStyle;
+          ctx.shadowBlur = isMut ? 14 : 9;
+        }
+        ctx.beginPath();
+        ctx.arc(px, py, (isMut ? 3.6 : 2.6) * (0.45 + 0.55 * fade), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     drawChromosomeBar(ctx, p1X, pY, pW, barH, sp.p1W, { borderColor: "#38bdf8", tint: "cyan", glow: "rgba(56, 189, 248, 0.35)" });
@@ -1168,6 +1220,26 @@ function drawLineage(dtSec = 0.016) {
       mutated: sp.mutated,
       glow: sp.promoted ? "rgba(34, 197, 94, 0.55)" : "rgba(56, 189, 248, 0.35)"
     });
+
+    // Expanding shockwave rings on mutations and promotions
+    for (let k = shockwaves.length - 1; k >= 0; k--) {
+      const sw = shockwaves[k];
+      sw.r += (sw.maxR - sw.r) * dtSec * 4.5 + dtSec * 14;
+      sw.life -= dtSec * 1.45;
+      if (sw.life <= 0) { shockwaves.splice(k, 1); continue; }
+      const cxSw = sw.kind === "promo"
+        ? cX + cW / 2
+        : cX + 4 + ((sw.geneIdx + 0.5) / N_FEAT) * (cW - 8);
+      const cySw = cY + barH / 2;
+      ctx.save();
+      ctx.strokeStyle = sw.color;
+      ctx.globalAlpha = Math.max(0, sw.life * 0.72);
+      ctx.lineWidth = sw.kind === "promo" ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(cxSw, cySw, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     for (let s = sparks.length - 1; s >= 0; s--) {
       const sk = sparks[s];
@@ -1302,23 +1374,39 @@ function drawLineage(dtSec = 0.016) {
   ctx.fillStyle = "#64748b";
   ctx.fillText(compact ? "59-BALL SCORING FIELD (1 → 59)" : "LIVE 59-BALL GENOME SCORING FIELD (1 → 59)", stripX, mainH + 11);
 
+  // Sweeping holographic scanbeam across the 59-ball scoring field
+  const beamX = stripX + ((animTime * 28) % 59) * barW;
+  const beamGrad = ctx.createLinearGradient(beamX - 28, 0, beamX + 28, 0);
+  beamGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+  beamGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.22)");
+  beamGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+  ctx.fillStyle = beamGrad;
+  ctx.fillRect(stripX, stripY - 2, stripW, stripH - 8);
+
   for (let b = 0; b < 59; b++) {
     const sc = latestBallScores[b] || 0;
     const isSel = latestBallSelected.has(b + 1);
     const distScan = Math.min(Math.abs(b - scanIdx), 59 - Math.abs(b - scanIdx));
-    const scanBoost = distScan < 4 ? (1 - distScan / 4) * 0.35 : 0;
-    const bh = Math.max(4, (sc * 0.85 + 0.15) * (stripH - 12));
+    const scanBoost = distScan < 5 ? (1 - distScan / 5) * 0.42 : 0;
+    const targetH = Math.max(4, (sc * 0.85 + 0.15) * (stripH - 12));
+    peakHold[b] = Math.max(targetH, peakHold[b] - dtSec * 14);
+    const bh = targetH;
     const bx = stripX + b * barW + 1;
     const by = stripY + stripH - 10 - bh;
 
     ctx.fillStyle = isSel
       ? (predUnlocked ? "#22c55e" : "#38bdf8")
-      : `rgba(56, 189, 248, ${0.18 + sc * 0.45 + scanBoost})`;
-    if (isSel) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8; }
+      : `rgba(56, 189, 248, ${0.18 + sc * 0.48 + scanBoost})`;
+    if (isSel || distScan < 2) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = isSel ? 9 : 6; }
     ctx.beginPath();
     ctx.roundRect(bx, by, Math.max(2, barW - 2), bh, 1.5);
     ctx.fill();
     ctx.shadowBlur = 0;
+
+    // Floating equalizer peak-hold dot
+    const pyPeak = stripY + stripH - 12 - peakHold[b];
+    ctx.fillStyle = isSel && predUnlocked ? "#86efac" : "rgba(186, 230, 253, 0.72)";
+    ctx.fillRect(bx, pyPeak, Math.max(2, barW - 2), 1.6);
 
     const showTick = compact
       ? (b === 0 || (b + 1) % 15 === 0 || b === 58 || (isSel && predUnlocked))
@@ -1535,7 +1623,7 @@ async function loadAllDraws() {
     if (byDate.size >= 50) {
       const parsed = Array.from(byDate.values())
         .sort((a, b) => a.draw_date.localeCompare(b.draw_date))
-        .slice(-180);
+        .slice(-184);
       return { draws: parsed, source: "Live (lottery.co.uk)" };
     }
   } catch (_) {}
@@ -1573,27 +1661,27 @@ async function boot() {
   document.getElementById("nextDrawTitle").textContent =
     `Predicted Next Saturday Draw (${nextSat.label})`;
   document.getElementById("exactModeOpt").textContent =
-    `Mode: Exact-Fit 7→8 (Match ${formatDateShort(newestIso)})`;
+    `Mode: Exact-Fit 9→10 (Match ${formatDateShort(newestIso)})`;
   document.getElementById("actualTargetLabel").textContent =
     `Actual Latest Draw (${formatDateShort(newestIso)}):`;
 
-  for (let i = 7; i < draws.length; i++) {
-    windowsFeats.push(extractFeatures(draws.slice(i - 7, i)));
+  for (let i = WINDOW_SIZE; i < draws.length; i++) {
+    windowsFeats.push(extractFeatures(draws.slice(i - WINDOW_SIZE, i)));
     windowsTargets.push(new Set(draws[i].balls));
     windowsPrevSets.push(new Set(draws[i - 1].balls));
     windowsDates.push(draws[i].draw_date);
   }
-  const latest7 = draws.slice(-7);
-  latest7Feats = extractFeatures(latest7);
-  latestPrevSet = new Set(latest7[latest7.length - 1].balls);
+  const latestWin = draws.slice(-WINDOW_SIZE);
+  latest7Feats = extractFeatures(latestWin);
+  latestPrevSet = new Set(latestWin[latestWin.length - 1].balls);
 
   document.getElementById("nextDrawSub").textContent =
-    `Best evolved genome applied to the latest 7 draws (${formatDateShort(latest7[0].draw_date)} – ${formatDateShort(newestIso)})`;
+    `Best evolved 14-gene genome applied to the latest ${WINDOW_SIZE} draws (${formatDateShort(latestWin[0].draw_date)} – ${formatDateShort(newestIso)})`;
 
-  // Populate latest 7 table (newest first)
+  // Populate latest input draws table (newest first)
   const tbody = document.getElementById("latestDrawsBody");
   tbody.innerHTML = "";
-  for (const d of [...latest7].reverse()) {
+  for (const d of [...latestWin].reverse()) {
     const tr = document.createElement("tr");
     const ballsHtml = d.balls.map(b => `<span class="ball small ${ballColorClass(b)}" style="display:inline-flex;margin-right:5px;">${b}</span>`).join("");
     const bonusHtml = `<span class="ball small ${ballColorClass(d.bonus)}" style="display:inline-flex;border:2px solid var(--amber);">${d.bonus}</span>`;
