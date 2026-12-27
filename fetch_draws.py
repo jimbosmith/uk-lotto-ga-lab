@@ -83,10 +83,14 @@ FIELDS = ["draw_date", *BALL_KEYS, "jackpot_gbp", "outcome"]
 TWO_ROUNDS_FROM = "2026-06-10"
 
 
+def page_text(page: str) -> str:
+    page = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page)
+    return " ".join(html_lib.unescape(re.sub(r"<[^>]*>", " ", page)).split())
+
+
 def parse_backup(page: str) -> list[dict]:
     """Read Lotto.net annual and LotteryUK recent archives in displayed order."""
-    page = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page)
-    text = " ".join(html_lib.unescape(re.sub(r"<[^>]*>", " ", page)).split())
+    text = page_text(page)
     # Lotto.net: Saturday December 26th 2026. LotteryUK: Sat, 26 Dec 2026.
     dates = list(re.finditer(
         r"\b(?:Wednesday|Saturday) ([A-Za-z]+) (\d{1,2})\s*(?:st|nd|rd|th)? (\d{4})\b"
@@ -147,7 +151,7 @@ def valid_draw(row: dict) -> bool:
         return False
 
 
-def download(url, parser):
+def request_page(url):
     logger.info("Fetching %s (timeout %ds)", url, REQUEST_TIMEOUT)
     started = monotonic()
     try:
@@ -158,9 +162,44 @@ def download(url, parser):
                         resp.status, url, len(body), monotonic() - started)
     except Exception:
         logger.exception("Request failed for %s after %.2fs", url, monotonic() - started)
+        return ""
+    return body.decode("utf-8", errors="replace")
+
+
+def fill_prizes(row):
+    """The LotteryUK archive lists balls only. Read prizes on the dated page."""
+    date = row["draw_date"]
+    page = request_page(f"https://lotteryuk.co.uk/lotto-results/{date}/")
+    if not page:
+        return
+    text = page_text(page)
+    stamp = datetime.strptime(date, "%Y-%m-%d").strftime("%a, %d %b %Y").replace(", 0", ", ")
+    if stamp not in text and date not in text:
+        logger.warning("Could not verify prize page date for %s", date)
+        return
+    amounts = re.findall(r"Draw jackpot:\s*£\s*([\d,]+)", text, re.I)
+    winners = re.findall(r"Match 6\s+£[\d,.]+\s+([\d,]+)\s+£", text, re.I)
+    if len(amounts) != 2 or len(winners) != 2:
+        logger.warning("Incomplete prize breakdown for %s", date)
+        return
+    # The reported jackpot can differ slightly between rounds due to rounding.
+    winning = [i for i, count in enumerate(winners) if int(count.replace(",", ""))]
+    row["jackpot_gbp"] = "£" + amounts[winning[0] if winning else 0]
+    if winning:
+        row["outcome"] = "Won"
+    elif re.search(r"Match 2\s+£5(?:\.00)?\s", text, re.I):
+        row["outcome"] = "Roll Down"
+    elif re.search(r"Match 2\s+£1(?:\.00)?\s", text, re.I):
+        row["outcome"] = "Rolled"
+    logger.info("Prize details for %s: %s %s", date, row["jackpot_gbp"], row["outcome"])
+
+
+def download(url, parser):
+    page = request_page(url)
+    if not page:
         return {}
     try:
-        records = parser(body.decode("utf-8", errors="replace"))
+        records = parser(page)
         draws = {r["draw_date"]: r for r in records if valid_draw(r)}
     except Exception:
         logger.exception("Failed to parse %s", url)
@@ -193,8 +232,8 @@ def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -
     today_key = today.isoformat()
     sources = [
         ("https://www.lottery.co.uk/lotto/results/archive-{year}", parse_archive_html),
-        ("https://www.lotto.net/uk-lotto/results/{year}", parse_backup),
         ("https://lotteryuk.co.uk/lotto-results/archive/", parse_backup),
+        ("https://www.lotto.net/uk-lotto/results/{year}", parse_backup),
     ]
     for template, parser in sources:
         # Recheck the latest draw even when the CSV is current.
@@ -209,7 +248,8 @@ def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -
             for date, row in draws.items():
                 if date in by_date and any(row[k] != by_date[date][k] for k in BALL_KEYS):
                     raise RuntimeError(f"Conflicting results for {date} from {url}. CSV unchanged.")
-                by_date.setdefault(date, row)
+                if date not in by_date or (not by_date[date]["jackpot_gbp"] and row["jackpot_gbp"]):
+                    by_date[date] = row
                 fresh.add(date)
         if today.weekday() in (2, 5) and today_key in by_date and today_key != days[0]:
             days = [today_key, *days[:-1]]
@@ -222,6 +262,9 @@ def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -
 
     ordered = [by_date[d] for d in days]
     logger.info("Verified %d draws, %d new dates", len(ordered), len(set(days) - cached.keys()))
+    for row in ordered[:15]:
+        if row["draw_date"] >= TWO_ROUNDS_FROM and not row["jackpot_gbp"]:
+            fill_prizes(row)
     if save_path is not None:
         with NamedTemporaryFile("w", dir=save_path.parent, newline="", encoding="utf-8",
                                 delete=False) as f:
