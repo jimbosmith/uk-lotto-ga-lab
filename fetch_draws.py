@@ -184,7 +184,8 @@ def fill_prizes(row):
         return
     # The reported jackpot can differ slightly between rounds due to rounding.
     winning = [i for i, count in enumerate(winners) if int(count.replace(",", ""))]
-    row["jackpot_gbp"] = "£" + amounts[winning[0] if winning else 0]
+    if not row["jackpot_gbp"]:
+        row["jackpot_gbp"] = "£" + amounts[winning[0] if winning else 0]
     if winning:
         row["outcome"] = "Won"
     elif re.search(r"Match 2\s+£5(?:\.00)?\s", text, re.I):
@@ -262,8 +263,11 @@ def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -
 
     ordered = [by_date[d] for d in days]
     logger.info("Verified %d draws, %d new dates", len(ordered), len(set(days) - cached.keys()))
-    for row in ordered[:15]:
-        if row["draw_date"] >= TWO_ROUNDS_FROM and not row["jackpot_gbp"]:
+    for i, row in enumerate(ordered[:15]):
+        # Some archive pages omit the outcome even when the jackpot is listed.
+        if row["draw_date"] >= TWO_ROUNDS_FROM and (
+            not row["jackpot_gbp"] or (not row["outcome"] and (i < 2 or row["draw_date"] not in cached))
+        ):
             fill_prizes(row)
     if save_path is not None:
         with NamedTemporaryFile("w", dir=save_path.parent, newline="", encoding="utf-8",
