@@ -2,11 +2,15 @@
 
 import csv
 import html as html_lib
+import logging
 import re
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 
+logger = logging.getLogger(__name__)
+REQUEST_TIMEOUT = 12
 DEFAULT_CSV = Path(__file__).parent / "uk_lotto_last_180_draws.csv"
 
 
@@ -79,13 +83,29 @@ def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -
     for year in years:
         url = f"https://www.lottery.co.uk/lotto/results/archive-{year}"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        logger.info("Fetching %s (timeout %ds)", url, REQUEST_TIMEOUT)
+        started = monotonic()
         try:
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                page = resp.read().decode("utf-8", errors="ignore")
-            for rec in parse_archive_html(page):
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+                body = resp.read()
+                logger.info("HTTP %s from %s, %d bytes in %.2fs",
+                            resp.status, url, len(body), monotonic() - started)
+        except Exception:
+            logger.exception("Request failed for %s after %.2fs", url, monotonic() - started)
+            continue
+
+        try:
+            page = body.decode("utf-8", errors="ignore")
+            records = parse_archive_html(page)
+            for rec in records:
                 by_date[rec["draw_date"]] = rec
         except Exception:
+            logger.exception("Failed to parse %s", url)
             continue
+        if not records:
+            logger.warning("No draws recognised in %s. Check the archive page format.", url)
+        else:
+            logger.info("Parsed %d draws for %d (%d unique dates so far)", len(records), year, len(by_date))
         if len(by_date) >= limit:
             break
 
@@ -103,5 +123,6 @@ def fetch_latest_draws(limit: int = 184, save_path: Path | None = DEFAULT_CSV) -
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     draws = fetch_latest_draws()
     print(f"Updated {DEFAULT_CSV.name}: {len(draws)} draws ({draws[-1]['draw_date']} to {draws[0]['draw_date']})")
